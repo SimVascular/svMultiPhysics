@@ -56,7 +56,7 @@
         <svZeroDSolver_interface> 
      	  <Coupling_type> semi-implicit </Coupling_type>
      	  <Configuration_file> solver_0d.json </Configuration_file>
-     	  <Shared_library> /Users/taeoukkim/Desktop/Simvascular_solvers/0Dsolver/svZeroDSolver/build/src/interface/libsvzero_interface.dylib </Shared_library>  
+     	  <Shared_library_folder> /Users/taeoukkim/Desktop/Simvascular_solvers/0Dsolver/svZeroDSolver/build/src/interface </Shared_library_folder>  
      	  <Initial_flows> 0.0 </Initial_flows>
      	  <Initial_pressures> 0.0 </Initial_pressures>
    	</svZeroDSolver_interface> 

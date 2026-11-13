@@ -669,11 +669,21 @@ class CoupleGenBCParameters : public ParameterLists
 /// <svZeroDSolver_interface>
 ///   <Coupling_type> implicit </Coupling_type>
 ///   <Configuration_file> svzerod_3Dcoupling.json </Configuration_file>
-///   <Shared_library> /path/to/libsvzero_interface </Shared_library>
+///   <Shared_library_folder> /path/to/svZeroDSolver/build/src/interface </Shared_library_folder>
 ///   <Finite_difference_absolute_perturbation> 1.0e-7 </Finite_difference_absolute_perturbation>
 ///   <Finite_difference_relative_perturbation> 1.0e-5 </Finite_difference_relative_perturbation>
 /// </svZeroDSolver_interface>
 /// \endcode
+///
+/// Notes
+/// -----
+///   Shared_library_folder: Folder containing the svZeroDSolver interface
+///     library. The file name (libsvzero_interface.so on Linux,
+///     libsvzero_interface.dylib on macOS) is appended automatically.
+///     A relative folder is resolved from the current working directory.
+///     If omitted, the library is looked up by dlopen in the library
+///     search path (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and
+///     system library folders).
 //
 class svZeroDSolverInterfaceParameters : public ParameterLists
 {
@@ -694,7 +704,7 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
     Parameter<double> finite_difference_absolute_perturbation;
     Parameter<double> finite_difference_relative_perturbation;
 
-    Parameter<std::string> shared_library;
+    Parameter<std::string> shared_library_folder;
 
     bool value_set = false;
 };

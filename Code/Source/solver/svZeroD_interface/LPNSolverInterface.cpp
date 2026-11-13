@@ -5,6 +5,7 @@
 #include <dlfcn.h>
 #include <iostream>
 #include <string>
+#include "Core/Exception.h"
 
 //--------------------
 // LPNSolverInterface
@@ -34,95 +35,49 @@ LPNSolverInterface::~LPNSolverInterface()
 // load_library
 //--------------
 // Load the LPN shared library and get pointers to its interface functions.
+// Throws if the library or any of the functions cannot be loaded.
 //
 void LPNSolverInterface::load_library(const std::string& interface_lib)
 {
   library_handle_ = dlopen(interface_lib.c_str(), RTLD_LAZY);
-
   if (!library_handle_) {
-    std::cerr << "Error loading shared library '" << interface_lib << "'  with error: " << dlerror() << std::endl;
-    return;
+    throw svmp::CoreException(
+        std::string("[LPNSolverInterface] Could not load shared library '") +
+        interface_lib + "': " + dlerror(),
+        svmp::StatusCode::DependencyError,
+        __FILE__,
+        __LINE__,
+        __func__);
   }
 
-  // Get a pointer to the svzero 'initialize' function.
-  *(void**)(&lpn_initialize_) = dlsym(library_handle_, "initialize");
-  if (!lpn_initialize_) {
-    std::cerr << "Error loading function 'initialize' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
+  // Clear any existing error.
+  dlerror();
 
-  // Get a pointer to the svzero 'increment_time' function.
-  *(void**)(&lpn_increment_time_) = dlsym(library_handle_, "increment_time");
-  if (!lpn_increment_time_) {
-    std::cerr << "Error loading function 'increment_time' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'run_simulation' function.
-  *(void**)(&lpn_run_simulation_) = dlsym(library_handle_, "run_simulation");
-  if (!lpn_run_simulation_) {
-    std::cerr << "Error loading function 'run_simulation' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
+  auto load_sym = [&](const char* name) -> void* {
+    void* sym = dlsym(library_handle_, name);
+    const char* err = dlerror();
+    if (err) {
+      throw svmp::CoreException(
+          std::string("[LPNSolverInterface] Could not find the 0D interface function '") +
+          name + "' in the shared library '" + interface_lib + "': " + err,
+          svmp::StatusCode::DependencyError,
+          __FILE__,
+          __LINE__,
+          __func__);
+    }
+    return sym;
+  };
 
-  // Get a pointer to the svzero 'update_block_params' function.
-  *(void**)(&lpn_update_block_params_) = dlsym(library_handle_, "update_block_params");
-  if (!lpn_update_block_params_) {
-    std::cerr << "Error loading function 'update_block_params' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-
-  // Get a pointer to the svzero 'read_block_params' function.
-  *(void**)(&lpn_read_block_params_) = dlsym(library_handle_, "read_block_params");
-  if (!lpn_read_block_params_) {
-    std::cerr << "Error loading function 'read_block_params' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'get_block_node_IDs' function.
-  *(void**)(&lpn_get_block_node_IDs_) = dlsym(library_handle_, "get_block_node_IDs");
-  if (!lpn_get_block_node_IDs_) {
-    std::cerr << "Error loading function 'lpn_get_block_node_IDs' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'update_state' function.
-  *(void**)(&lpn_update_state_) = dlsym(library_handle_, "update_state");
-  if (!lpn_update_state_) {
-    std::cerr << "Error loading function 'lpn_update_state' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'return_y' function.
-  *(void**)(&lpn_return_y_) = dlsym(library_handle_, "return_y");
-  if (!lpn_return_y_) {
-    std::cerr << "Error loading function 'lpn_return_y' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'return_ydot' function.
-  *(void**)(&lpn_return_ydot_) = dlsym(library_handle_, "return_ydot");
-  if (!lpn_return_ydot_) {
-    std::cerr << "Error loading function 'lpn_return_ydot' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
-  
-  // Get a pointer to the svzero 'set_external_step_size' function.
-  *(void**)(&lpn_set_external_step_size_) = dlsym(library_handle_, "set_external_step_size");
-  if (!lpn_set_external_step_size_) {
-    std::cerr << "Error loading function 'lpn_set_external_step_size' with error: " << dlerror() << std::endl;
-    dlclose(library_handle_);
-    return;
-  }
+  *(void**)(&lpn_initialize_)             = load_sym("initialize");
+  *(void**)(&lpn_increment_time_)         = load_sym("increment_time");
+  *(void**)(&lpn_run_simulation_)         = load_sym("run_simulation");
+  *(void**)(&lpn_update_block_params_)    = load_sym("update_block_params");
+  *(void**)(&lpn_read_block_params_)      = load_sym("read_block_params");
+  *(void**)(&lpn_get_block_node_IDs_)     = load_sym("get_block_node_IDs");
+  *(void**)(&lpn_update_state_)           = load_sym("update_state");
+  *(void**)(&lpn_return_y_)               = load_sym("return_y");
+  *(void**)(&lpn_return_ydot_)            = load_sym("return_ydot");
+  *(void**)(&lpn_set_external_step_size_) = load_sym("set_external_step_size");
 }
 
 // Initialze the LPN solver.

@@ -203,7 +203,7 @@ void svZeroDSolverInterfaceData::set_data(const svZeroDSolverInterfaceParameters
 
   coupling_type = params.coupling_type();
 
-  solver_library = params.shared_library();
+  solver_library_folder = params.shared_library_folder();
 
   if (params.initial_flows.defined()) { 
     have_initial_flows = true;

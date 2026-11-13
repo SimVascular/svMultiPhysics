@@ -1218,7 +1218,7 @@ svZeroDSolverInterfaceParameters::svZeroDSolverInterfaceParameters() {
 
   set_parameter("Configuration_file", "", required, configuration_file);
 
-  set_parameter("Shared_library", "", required, shared_library);
+  set_parameter("Shared_library_folder", "", !required, shared_library_folder);
 };
 
 void svZeroDSolverInterfaceParameters::set_values(

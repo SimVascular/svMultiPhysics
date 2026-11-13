@@ -736,8 +736,9 @@ class svZeroDSolverInterfaceData
 {
   public:
 
-    // The path/name of the 0D solver shared library.
-    std::string solver_library;
+    // The folder containing the 0D solver shared library. Empty means the
+    // library is looked up in the dynamic loader's search path.
+    std::string solver_library_folder;
 
     // The path/name of the 0D solver JSON file.
     std::string configuration_file;
