@@ -16,7 +16,6 @@ The svMultiPhysics solver XML `svZeroDSolver_interface` subsection under `Add_eq
 <svZeroDSolver_interface> 
   <Coupling_type> semi-implicit </Coupling_type>
   <Configuration_file> svzerod_3Dcoupling.json </Configuration_file>
-  <Shared_library_folder> ../../../../svZeroDSolver/build/src/interface </Shared_library_folder>  
   <Initial_flows> 0.0 </Initial_flows>
   <Initial_pressures> 0.0 </Initial_pressures>
 </svZeroDSolver_interface>

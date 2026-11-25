@@ -251,7 +251,6 @@
     <svZeroDSolver_interface>
       <Coupling_type> implicit </Coupling_type>
       <Configuration_file> svzerod_3Dcoupling.json </Configuration_file>
-      <Shared_library_folder> ../../../../svZeroDSolver/build/src/interface </Shared_library_folder>
       <Initial_flows> 0.0 </Initial_flows>
       <Initial_pressures> 0.0 </Initial_pressures>
 
