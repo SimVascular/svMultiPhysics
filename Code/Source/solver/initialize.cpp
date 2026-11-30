@@ -298,6 +298,63 @@ void init_from_vtu(Simulation* simulation, const std::string& fName, std::array<
   Do = all_fun::local(com_mod, cm_mod, cm, tmpD);
 }
 
+static void warn_fully_constrained_taylor_hood_elements(const ComMod& com_mod, const CmMod& cm_mod)
+{
+  if (std::none_of(com_mod.msh.begin(), com_mod.msh.end(), [](const mshType& msh) { return msh.nFs == 2; })) {
+    return;
+  }
+
+  const auto& lhs = com_mod.lhs;
+  const auto is_flow_domain = [](const dmnType& domain) {
+    return domain.phys == consts::Equation_fluid || domain.phys == consts::Equation_stokes;
+  };
+  for (int iEq = 0; iEq < com_mod.nEq; ++iEq) {
+    const auto& eq = com_mod.eq[iEq];
+    if (std::none_of(eq.dmn.begin(), eq.dmn.end(), is_flow_domain)) {
+      continue;
+    }
+
+    Array<double> fixed(com_mod.nsd, lhs.nNo);
+    for (const auto& bc : eq.bc) {
+      if (bc.lsPtr < 0 || lhs.face[bc.lsPtr].bGrp != fsi_linear_solver::BcType::BC_TYPE_Dir) {
+        continue;
+      }
+      const auto& face = lhs.face[bc.lsPtr];
+      for (int a = 0; a < face.nNo; ++a) {
+        for (int i = 0; i < std::min(face.dof, com_mod.nsd); ++i) {
+          if (face.free_component_mask(i,a) == 0.0) {
+            fixed(i,face.glob(a)) = 1.0;
+          }
+        }
+      }
+    }
+    fsi_linear_solver::fsils_commuv(lhs, com_mod.nsd, fixed);
+
+    const auto fixed_components = mat_fun::eigen_view(fixed);
+    int count = 0;
+    for (const auto& msh : com_mod.msh) {
+      if (msh.nFs != 2) {
+        continue;
+      }
+      for (int e = 0; e < msh.nEl; ++e) {
+        bool all_fixed = is_flow_domain(eq.dmn[all_fun::domain(com_mod, msh, iEq, e)]);
+        for (int a = 0; a < msh.eNoN && all_fixed; ++a) {
+          const int node = lhs.map(msh.IEN(a,e));
+          all_fixed = fixed_components.col(node).minCoeff() > 0.0;
+        }
+        count += all_fixed;
+      }
+    }
+    count = com_mod.cm.reduce(cm_mod, count);
+    if (count > 0 && com_mod.cm.mas(cm_mod)) {
+      std::cout << "WARNING: " << count << " Taylor-Hood element(s) of equation '" << eq.sym
+                << "' have all of their nodes on faces with a strong Dirichlet velocity BC. The pressure at a corner"
+                << " node shared only by such elements is undetermined, so it can be wrong and the linear solver may"
+                << " fail to converge. Remesh so that every element has a node off these faces." << std::endl;
+    }
+  }
+}
+
 /// @brief Initialize or finalize svFSI variables/structures.
 ///
 /// \code {.cpp}
@@ -879,47 +936,7 @@ void initialize(Simulation* simulation, Vector<double>& timeP)
   // Preparing faces and BCs
   //
   baf_ini_ns::baf_ini(simulation, initial_solutions);
-
-  // Warn about Taylor-Hood fluid and Stokes elements whose nodes all lie on
-  // faces with a strong Dirichlet velocity BC: the pressure of a corner node
-  // shared only by such elements is undetermined.
-  //
-  for (int iEq = 0; iEq < com_mod.nEq; iEq++) {
-    using namespace consts;
-    const auto& eq = com_mod.eq[iEq];
-    Vector<double> fixed(tnNo);
-    for (const auto& bc : eq.bc) {
-      const bool dir = (utils::btest(bc.bType, iBC_Dir) && !bc.weakDir) || (utils::btest(bc.bType, iBC_Coupled) &&
-          bc.coupled_bc.get_bc_type() == BoundaryConditionType::bType_Dir);
-      const auto nDrn = std::count_if(bc.eDrn.begin(), bc.eDrn.end(), [](int d) { return d != 0; });
-      if (dir && (nDrn == 0 || nDrn == com_mod.nsd)) {
-        const auto& fa = com_mod.msh[bc.iM].fa[bc.iFa];
-        for (int a = 0; a < fa.nNo; a++) {
-          fixed(fa.gN(a)) = 1.0;
-        }
-      }
-    }
-    all_fun::commu(com_mod, fixed);
-
-    double nEl = 0.0;
-    for (const auto& msh : com_mod.msh) {
-      for (int e = 0; e < msh.nEl && msh.nFs == 2; e++) {
-        const auto phys = eq.dmn[all_fun::domain(com_mod, msh, iEq, e)].phys;
-        bool allFixed = (phys == Equation_fluid || phys == Equation_stokes);
-        for (int a = 0; a < msh.eNoN && allFixed; a++) {
-          allFixed = (fixed(msh.IEN(a,e)) > 0.0);
-        }
-        nEl += allFixed;
-      }
-    }
-    nEl = cm.reduce(cm_mod, nEl);
-    if (nEl > 0.0 && cm.mas(cm_mod)) {
-      std::cout << "WARNING: " << static_cast<int>(nEl) << " Taylor-Hood element(s) of equation '" << eq.sym
-                << "' have all of their nodes on faces with a strong Dirichlet velocity BC. The pressure at a corner"
-                << " node shared only by such elements is undetermined, so it can be wrong and the linear solver may"
-                << " fail to converge. Remesh so that every element has a node off these faces." << std::endl;
-    }
-  }
+  warn_fully_constrained_taylor_hood_elements(com_mod, cm_mod);
 
   // As all the arrays are allocated, call BIN to VTK for conversion
   //
