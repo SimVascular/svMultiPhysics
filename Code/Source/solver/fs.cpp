@@ -327,7 +327,8 @@ void init_fs_msh(const ComMod& com_mod, mshType& lM)
     populate_reference_hessians(lM.fs[1], insd);
 
     const auto& pressure = lM.fs[1];
-    auto nodes = nn::get_nodal_xi(lM.fs[0]);
+    Array<double> nodes(insd, lM.eNoN);
+    nn::get_nodal_xi(insd, lM.eType, lM.eNoN, nodes);
     lM.pressure_node_weights.resize(pressure.eNoN, lM.eNoN);
     Array3<double> gradients(insd, pressure.eNoN, lM.eNoN);
     for (int a = 0; a < lM.eNoN; ++a) {
