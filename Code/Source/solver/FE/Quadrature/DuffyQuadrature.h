@@ -34,8 +34,14 @@ inline bool needs_scaled_product(double product, double left, double right)
 // Return 2^exponent times the product of the finite weight and Jacobian factors.
 double scaled_product(std::initializer_list<double> factors, int exponent);
 
-// maximum_points is the provider's power-of-two cap, checked before validating any rule.
+// Check that the weights are finite and sum to measure within roundoff relative to
+// max(measure, sum(abs(weights))). The power-of-two count bound maximum_points
+// scales the signed and absolute sums to prevent overflow.
 bool reproduces_measure(std::span<const double> weights, double measure, std::size_t maximum_points);
+
+// Require a Line rule with nodes in [-1,1], declared degree at least required_exactness,
+// and weights summing to 2 within tolerance. The caller has already bounded the count
+// by maximum_points. InvalidArgumentException includes context to identify the factor.
 void validate_line_rule(const QuadratureRule& rule, int required_exactness, std::size_t maximum_points,
     const char* context);
 
