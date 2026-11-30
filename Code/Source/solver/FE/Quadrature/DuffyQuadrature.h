@@ -25,7 +25,8 @@ inline double unit_interval_complement(double line_node)
 // A later large weight can amplify rounding in a subnormal or zero intermediate.
 inline bool needs_scaled_product(double product, double left, double right)
 {
-    return std::abs(product) < std::numeric_limits<double>::min() && left != 0.0 && right != 0.0;
+    return (std::abs(product) < std::numeric_limits<double>::min()) &&
+        (left != 0.0) && (right != 0.0);
 }
 
 // Return 2^exponent times the product of the finite weight and Jacobian factors.
