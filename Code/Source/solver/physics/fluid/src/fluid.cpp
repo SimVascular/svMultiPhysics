@@ -7,6 +7,7 @@
 #include "consts.h"
 #include "fs.h"
 #include "lhsa.h"
+#include "mat_fun.h"
 #include "nn.h"
 #include "utils.h"
 #include "ris.h"
@@ -473,39 +474,6 @@ void bw_fluid_3d(ComMod& com_mod, const int eNoNw, const int eNoNq, const double
   }
 }
 
-/// @brief Gradients Nqx of the Taylor-Hood pressure basis fs_q at Gauss point g, mapped with
-/// the Jacobian of the element geometry xwl (basis fs_w), so curved elements are handled.
-static void thood_pressure_gradients(const int nsd, const fsType& fs_w, const fsType& fs_q, const int g,
-    const Array<double>& xwl, Array<double>& Nqx)
-{
-  // Jacobian J = dx/dxi, with J[2][2] = 1 in 2D so that the 3D cofactors apply.
-  double J[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, nsd == 2 ? 1.0 : 0.0}};
-  for (int a = 0; a < fs_w.eNoN; a++) {
-    for (int i = 0; i < nsd; i++) {
-      for (int j = 0; j < nsd; j++) {
-        J[i][j] += xwl(i,a) * fs_w.Nx(j,a,g);
-      }
-    }
-  }
-
-  // Cofactors C of J, so that inverse(J)(j,i) = C[i][j] / det(J).
-  const double C[3][3] = {
-      {J[1][1]*J[2][2] - J[1][2]*J[2][1], J[1][2]*J[2][0] - J[1][0]*J[2][2], J[1][0]*J[2][1] - J[1][1]*J[2][0]},
-      {J[0][2]*J[2][1] - J[0][1]*J[2][2], J[0][0]*J[2][2] - J[0][2]*J[2][0], J[0][1]*J[2][0] - J[0][0]*J[2][1]},
-      {J[0][1]*J[1][2] - J[0][2]*J[1][1], J[0][2]*J[1][0] - J[0][0]*J[1][2], J[0][0]*J[1][1] - J[0][1]*J[1][0]}};
-  const double det = J[0][0]*C[0][0] + J[0][1]*C[0][1] + J[0][2]*C[0][2];
-
-  for (int a = 0; a < fs_q.eNoN; a++) {
-    for (int i = 0; i < nsd; i++) {
-      double s = 0.0;
-      for (int j = 0; j < nsd; j++) {
-        s += fs_q.Nx(j,a,g) * C[i][j];
-      }
-      Nqx(i,a) = s / det;
-    }
-  }
-}
-
 /// @brief This is for solving fluid transport equation solving Navier-Stokes
 /// equations. Dirichlet boundary conditions are either treated
 /// strongly or weakly.
@@ -671,7 +639,8 @@ void construct_fluid(ComMod& com_mod, const mshType& lM, const SolutionStates& s
       if (vmsStab) {
         Nqx = Nwx;
       } else {
-        thood_pressure_gradients(nsd, fs[0], fs[1], g, xwl, Nqx);
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
 
       double w = fs[0].w(g) * Jac;
@@ -739,7 +708,8 @@ void construct_fluid(ComMod& com_mod, const mshType& lM, const SolutionStates& s
       if (vmsStab) {
         Nqx = Nwx;
       } else {
-        thood_pressure_gradients(nsd, fs[0], fs[1], g, xwl, Nqx);
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
       double w = fs[1].w(g) * Jac;
 
