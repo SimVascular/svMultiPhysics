@@ -125,10 +125,11 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
   }
 }
 
-/// @brief General purpose routine for post processing outputs at the
-/// faces. Currently this calculates WSS, which is t.n - (n.t.n)n, and
-/// traction, which is p n - t.n, in one pass over the faces.
-/// Here t is stress tensor: t = \mu (grad(u) + grad(u)^T)
+/// @brief Compute wall shear stress (WSS) and traction in one pass over the boundary faces.
+/// WSS is (n.t.n)n - t.n, the negative tangential component of the viscous stress.
+/// Traction is p n - t.n.
+/// Here n is the normal, p is pressure, and t = mu (grad(u) + grad(u)^T)
+/// is the viscous stress tensor.
 //
 void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<double>& trac,
     const SolutionStates& solutions)
