@@ -28,8 +28,9 @@ namespace svmp::FE::quadrature {
 }
 
 /**
- * @brief Return the degree-one centroid: point @f$(1/4,1/4,1/4)@f$, weight @f$1/6@f$.
- * @return Owning CellFamily::Tetra rule for constant or linear integration.
+ * @brief Return the centroid rule on the unit tetrahedron.
+ * @return A rule with point @f$(1/4,1/4,1/4)@f$ and weight @f$1/6@f$, exact for
+ *         all polynomials of total degree at most one.
  */
 [[nodiscard]] QuadratureRule make_tetrahedron_centroid_rule();
 
