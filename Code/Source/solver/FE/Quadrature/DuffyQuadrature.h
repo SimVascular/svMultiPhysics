@@ -16,13 +16,15 @@ namespace svmp::FE::quadrature::detail {
 
 /** @cond INTERNAL */
 
-// An interior node can round to 1 after mapping to [0,1], while this distance stays positive.
+// Return 1 - u for u = (1 + line_node) / 2, where line_node is in [-1,1].
+// Using the original node preserves the distance to the endpoint even when u rounds to 1.
 inline double unit_interval_complement(double line_node)
 {
     return (1.0 - line_node) / 2.0;
 }
 
-// A later large weight can amplify rounding in a subnormal or zero intermediate.
+// Return true when two nonzero factors produce a zero or subnormal product.
+// In that case, use scaled_product on the original factors to compute the final weight.
 inline bool needs_scaled_product(double product, double left, double right)
 {
     return (std::abs(product) < std::numeric_limits<double>::min()) &&
