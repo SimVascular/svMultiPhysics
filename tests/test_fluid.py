@@ -155,20 +155,16 @@ def test_quadratic_tet10(n_proc):
 
 
 @pytest.fixture
-def taylor_hood_tet10(tmp_path):
+def taylor_hood_input(tmp_path):
     case = Path(__file__).parent / "cases/fluid/quadratic_tet10"
     shutil.copytree(case / "quad-mesh-complete", tmp_path / "quad-mesh-complete")
-    tree = ET.parse(case / "solver.xml")
-    general = tree.find("GeneralSimulationParameters")
-    general.find("Number_of_time_steps").text = "1"
-    general.find("Increment_in_saving_VTK_files").text = "1"
-    ET.SubElement(tree.find("Add_equation"), "Use_taylor_hood_type_basis").text = "true"
-    return tree
+    solver = tmp_path / "solver_taylor_hood.xml"
+    shutil.copyfile(case / solver.name, solver)
+    return solver
 
 
-def test_taylor_hood_curved_tet10_edge_pressures(n_proc, tmp_path, taylor_hood_tet10):
-    taylor_hood_tet10.write(tmp_path / "solver.xml")
-    result = run_by_name(str(tmp_path), "solver.xml", 1, n_proc)
+def test_taylor_hood_curved_tet10_edge_pressures(n_proc, taylor_hood_input):
+    result = run_by_name(str(taylor_hood_input.parent), taylor_hood_input.name, 1, n_proc)
     pressure = result.point_data["Pressure"].ravel()
     elements = result.cells_dict["tetra10"]
     assert np.ptp(pressure) > 0
@@ -179,7 +175,7 @@ def test_taylor_hood_curved_tet10_edge_pressures(n_proc, tmp_path, taylor_hood_t
 
 
 @pytest.mark.parametrize("second_direction, counts", [("(1,0,0)", []), ("(0,1,1)", ["1"])])
-def test_taylor_hood_constrained_element_warning(n_proc, tmp_path, taylor_hood_tet10, capfd, second_direction, counts):
+def test_taylor_hood_constrained_element_warning(n_proc, tmp_path, taylor_hood_input, capfd, second_direction, counts):
     volume = meshio.read(tmp_path / "quad-mesh-complete/mesh-complete.mesh.vtu")
     element = volume.cells_dict["tetra10"][0]
     element_id = volume.cell_data_dict["GlobalElementID"]["tetra10"][0]
@@ -188,7 +184,8 @@ def test_taylor_hood_constrained_element_warning(n_proc, tmp_path, taylor_hood_t
         ("first", "(1,0,0)", [[0, 2, 1, 6, 5, 4]]),
         ("second", second_direction, [[0, 1, 3, 4, 8, 7]]),
     ]
-    equation = taylor_hood_tet10.find("Add_equation")
+    tree = ET.parse(taylor_hood_input)
+    equation = tree.find("Add_equation")
     equation.find("Add_BC[@name='inflow']/Value").text = "0"
     for name, direction, triangles in boundaries:
         indices, connectivity = np.unique(triangles, return_inverse=True)
@@ -198,12 +195,12 @@ def test_taylor_hood_constrained_element_warning(n_proc, tmp_path, taylor_hood_t
             point_data={"GlobalNodeID": volume.point_data["GlobalNodeID"][nodes]},
             cell_data={"GlobalElementID": [np.repeat(element_id, len(triangles))]},
         )
-        face = ET.SubElement(taylor_hood_tet10.find("Add_mesh"), "Add_face", name=name)
+        face = ET.SubElement(tree.find("Add_mesh"), "Add_face", name=name)
         ET.SubElement(face, "Face_file_path").text = f"{name}.vtu"
         bc = ET.SubElement(equation, "Add_BC", name=name)
         ET.SubElement(bc, "Type").text = "Dir"
         ET.SubElement(bc, "Value").text = "0"
         ET.SubElement(bc, "Effective_direction").text = direction
-    taylor_hood_tet10.write(tmp_path / "solver.xml")
-    run_by_name(str(tmp_path), "solver.xml", 1, n_proc)
+    tree.write(taylor_hood_input)
+    run_by_name(str(tmp_path), taylor_hood_input.name, 1, n_proc)
     assert re.findall(r"WARNING: (\d+) Taylor-Hood element\(s\)", capfd.readouterr().out) == counts
