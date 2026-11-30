@@ -14,6 +14,9 @@
 
 namespace svmp::FE::quadrature::test {
 
+// The exponent guards construct the diagnostic string only on error, avoiding
+// a message allocation for each valid reference moment in the quadrature sweeps.
+
 long double line_monomial_integral(int power)
 {
     if (power < 0) {
