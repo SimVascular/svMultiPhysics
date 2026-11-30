@@ -168,6 +168,10 @@ std::string&#160;</td><td class="memItemRight" valign="bottom"><b>dname</b> = &q
 <tr class="memdesc:af675d03d8fbfe19bbf7e1cdd2a6db639"><td class="mdescLeft">&#160;</td><td class="mdescRight">The connectivity array mapping eNoN,nEl --&gt; nNo.  <br /></td></tr>
 <tr class="memitem:a4eae34247ad01296d1a2a5bce7cf243f" id="r_a4eae34247ad01296d1a2a5bce7cf243f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="class_vector.html">Vector</a>&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4eae34247ad01296d1a2a5bce7cf243f">otnIEN</a></td></tr>
 <tr class="memdesc:a4eae34247ad01296d1a2a5bce7cf243f"><td class="mdescLeft">&#160;</td><td class="mdescRight">gIEN mapper from old to new  <br /></td></tr>
+<tr class="memitem:a9434a881c1ae2c5011ac1e53f4fc703f" id="r_a9434a881c1ae2c5011ac1e53f4fc703f"><td class="memItemLeft" align="right" valign="top">std::vector&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9434a881c1ae2c5011ac1e53f4fc703f">gatherN</a></td></tr>
+<tr class="memdesc:a9434a881c1ae2c5011ac1e53f4fc703f"><td class="mdescLeft">&#160;</td><td class="mdescRight">all_fun::global: local nodes this process sends to master  <br /></td></tr>
+<tr class="memitem:ab91a476746ee4291723f354c24cb47ce" id="r_ab91a476746ee4291723f354c24cb47ce"><td class="memItemLeft" align="right" valign="top">std::vector&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab91a476746ee4291723f354c24cb47ce">gatherG</a></td></tr>
+<tr class="memdesc:ab91a476746ee4291723f354c24cb47ce"><td class="mdescLeft">&#160;</td><td class="mdescRight">all_fun::global (master only): global node of each gathered value  <br /></td></tr>
 <tr class="memitem:afed7c4978bdd5134780f568a1265c784" id="r_afed7c4978bdd5134780f568a1265c784"><td class="memItemLeft" align="right" valign="top">Array&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afed7c4978bdd5134780f568a1265c784">INN</a></td></tr>
 <tr class="memdesc:afed7c4978bdd5134780f568a1265c784"><td class="mdescLeft">&#160;</td><td class="mdescRight">Local knot pointer (NURBS).  <br /></td></tr>
 <tr class="memitem:a4d18ffccb3e4e381fb65f4de0a7b755a" id="r_a4d18ffccb3e4e381fb65f4de0a7b755a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="class_vector.html">Vector</a>&lt; int &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d18ffccb3e4e381fb65f4de0a7b755a">lN</a></td></tr>
@@ -417,6 +421,38 @@ std::string&#160;</td><td class="memItemRight" valign="bottom"><b>dname</b> = &q
 </div><div class="memdoc">
 
 <p>Function spaces (basis). </p>
+
+</div>
+</div>
+<a id="ab91a476746ee4291723f354c24cb47ce" name="ab91a476746ee4291723f354c24cb47ce"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab91a476746ee4291723f354c24cb47ce">&#9670;&#160;</a></span>gatherG</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;int&gt; mshType::gatherG</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>all_fun::global (master only): global node of each gathered value </p>
+
+</div>
+</div>
+<a id="a9434a881c1ae2c5011ac1e53f4fc703f" name="a9434a881c1ae2c5011ac1e53f4fc703f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9434a881c1ae2c5011ac1e53f4fc703f">&#9670;&#160;</a></span>gatherN</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;int&gt; mshType::gatherN</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>all_fun::global: local nodes this process sends to master </p>
 
 </div>
 </div>
