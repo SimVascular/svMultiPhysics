@@ -12,6 +12,7 @@
 #include <limits>
 #include <span>
 
+// Internal helpers shared by the triangle and tetrahedron Duffy generators.
 namespace svmp::FE::quadrature::detail {
 
 /** @cond INTERNAL */
