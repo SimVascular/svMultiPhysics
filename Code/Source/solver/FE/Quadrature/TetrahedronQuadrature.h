@@ -35,48 +35,35 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_tetrahedron_centroid_rule();
 
 /**
- * @brief Compose canonical line rules into a Duffy tetrahedron rule.
+ * @brief Build a Duffy quadrature rule on the unit tetrahedron
+ *        @f$x,y,z\ge0,\ x+y+z\le1@f$ from three line rules.
  *
- * @details For input nodes @f$\xi_i,\eta_j,\zeta_k@f$ and weights @f$a_i,b_j,c_k@f$,
+ * Each input is a nonempty @c CellFamily::Line rule with nodes in @f$[-1,1]@f$
+ * and weights summing to 2 within roundoff. For each triple of nodes, apply
+ * @f$t\mapsto(t+1)/2@f$ to get @f$(u,v,w)@f$ in the unit cube. If the
+ * original weights are @f$a,b,c@f$, the mapped point and its weight are
  * @f[
- * u_i=(\xi_i+1)/2,\quad v_j=(\eta_j+1)/2,\quad w_k=(\zeta_k+1)/2,
+ * (x,y,z)=\bigl(u,(1-u)v,(1-u)(1-v)w\bigr),\qquad
+ * W=\frac{abc}{8}(1-u)^2(1-v).
  * @f]
- * @f[
- * \mathbf{x}_{ijk}=(u_i,(1-u_i)v_j,(1-u_i)(1-v_j)w_k),\qquad
- * W_{ijk}=a_i b_j c_k(1-u_i)^2(1-v_j)/8.
- * @f]
- * The map covers @f$x,y,z\geq0,\ x+y+z\leq1@f$ with Jacobian
- * @f$(1-u)^2(1-v)@f$. It collapses @f$u=1@f$ to vertex @f$(1,0,0)@f$
- * and @f$v=1@f$ to edge @f$(u,1-u,0)@f$.
+ * The three interval scalings give @f$1/8@f$. The Jacobian @f$(1-u)^2(1-v)@f$
+ * adds two polynomial degrees in @f$u@f$ and one in @f$v@f$.
  *
- * Factors must be nonempty canonical Line rules on @f$[-1,1]@f$; generators,
- * counts, order, and exactness may differ. All samples are kept in input
- * order @f$q=(i n_v+j)n_w+k@f$, including duplicates, collapsed points, and
- * signed/zero weights. Even requests 0 and 1 use the supplied factors;
- * select make_tetrahedron_centroid_rule() explicitly. Permutation symmetry
- * is not guaranteed. Distances to collapsed faces are computed from the
- * original line nodes. Points lie in the reference tetrahedron up to rounding;
- * an interior point may round onto a face while its Jacobian stays positive.
- * Weights include the Jacobian without renormalization.
+ * Every request uses all node triples in input order (@f$w@f$ varies fastest),
+ * including repeated points and zero or negative weights. This also holds for
+ * degrees 0 and 1. Use make_tetrahedron_centroid_rule() for the one-point rule.
  *
- * Each rule must satisfy @f$|\sum w-M|\leq256\epsilon\max(M,\sum|w|)@f$,
- * where @f$\epsilon@f$ is binary64 machine epsilon, @f$M=2@f$ for inputs,
- * and @f$M=1/6@f$ for output. Exactness metadata is trusted; this check
- * cannot certify factor moments because directional errors can cancel.
- *
- * @param requested_exactness Minimum total degree @f$p\in[0,253]@f$
- *        (see max_tetrahedron_exactness()).
- * @param u_rule Line factor with @f$e_u\geq p+2@f$.
- * @param v_rule Line factor with @f$e_v\geq p+1@f$.
- * @param w_rule Line factor with @f$e_w\geq p@f$.
- * @return Owning Tetra rule with @f$n_u n_v n_w@f$ samples and exactness
- *         @f$\min(e_u-2,e_v-1,e_w)@f$, which may exceed 253.
- * @throws InvalidArgumentException For invalid requests or factors, or
- *         @f$n_u n_v n_w>2097152@f$. Request, nonemptiness, and capacity
- *         checks precede forming directional requirements @f$p+2@f$ and
- *         @f$p+1@f$, multiplying counts, and allocating output.
- * @throws ConvergenceException For nonfinite generated weights (including
- *         intermediate product overflow) or failed output normalization.
+ * @param requested_exactness Minimum total polynomial degree @f$p@f$ (0 through 253).
+ * @param u_rule First line rule, with exactness @f$e_u\ge p+2@f$.
+ * @param v_rule Second line rule, with exactness @f$e_v\ge p+1@f$.
+ * @param w_rule Third line rule, with exactness @f$e_w\ge p@f$.
+ * @return A rule with reported degree @f$\min(e_u-2,e_v-1,e_w)@f$.
+ *         The generator checks weight sums and trusts the declared input degrees.
+ * @throws InvalidArgumentException If an input violates these requirements or
+ *         the product exceeds @f$128^3@f$ points.
+ * @throws ConvergenceException If a mapped weight is nonfinite or the weights
+ *         do not sum to the tetrahedron volume @f$1/6@f$ within roundoff.
+ * @see [Eibner and Melenk, Eqs. (3) and (4)](https://doi.org/10.1007/978-3-540-75199-1_62)
  */
 [[nodiscard]] QuadratureRule make_tetrahedron_rule(
     int requested_exactness, const QuadratureRule& u_rule,
