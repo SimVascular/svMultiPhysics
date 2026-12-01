@@ -56,3 +56,11 @@ def test_wrong_type_schema(clean_manifest, key, value):
     clean_manifest[key] = value
     with pytest.raises(ValueError):
         Benchmark.from_toml_dict(Path(""), data_dict)
+
+
+@pytest.mark.parametrize("schema_value", [0, 2, 999])
+def test_wrong_schema_version(clean_manifest, schema_value):
+    data_dict = clean_manifest
+    clean_manifest["schema"] = schema_value
+    with pytest.raises(ValueError):
+        Benchmark.from_toml_dict(Path(""), data_dict)

@@ -8,6 +8,8 @@ from .evaluation import EvaluationCriterion, EvaluationCriterionResult
 from .execution import NamedCommand, RunResult, SolverRun, SolverRunResult
 from ._expect import expect_int, expect_str, expect_table
 
+_SCHEMA_VERSION = 1  # only support SCHEMA_VERSION 1
+
 
 @dataclass(frozen=True, kw_only=True)
 class Benchmark:
@@ -53,6 +55,10 @@ class Benchmark:
         base_directory = base_directory.resolve()
         name = expect_str(data["name"], "name")
         schema = expect_int(data["schema"], "schema")
+        if schema != _SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported manifest schema version {schema}; expected {_SCHEMA_VERSION}."
+            )
         reference_source = expect_str(data["reference_source"], "reference_source")
 
         ###  go through each phase, unpacking as needed
