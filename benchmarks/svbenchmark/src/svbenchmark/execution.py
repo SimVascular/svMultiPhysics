@@ -47,11 +47,13 @@ class SolveExecutionContext:
 
     This is used in combination with the dataset TOML defined definitions to realize an actual command call to run
     with the TOML defined intent
+
+    MPI invocation following MPI 5.0 portable standard, using `mpiexec -n N`
     """
 
     solver_executable: Path
     solver_notes: str = ""
-    mpi_launcher: str = "mpirun"
+    mpi_launcher: str = "mpiexec"
     mpi_args: tuple[str, ...] = ()
     mpi_ranks: int = 1
 
@@ -78,7 +80,7 @@ class SolverRun:
             argv=(
                 context.mpi_launcher,
                 *context.mpi_args,
-                "-np",
+                "-n",
                 str(context.mpi_ranks),
                 str(context.solver_executable),
                 str(self.input),
