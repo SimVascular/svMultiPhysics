@@ -623,7 +623,7 @@ static std::string gpu_devices()
 }
 
 
-static void print_architecture(int rank, int size)
+static std::string architecture_line(int rank, int size)
 {
   std::string host = "unknown";
   std::string os = "unknown";
@@ -665,13 +665,45 @@ static void print_architecture(int rank, int size)
 #endif
 
   const auto logical_cpus = std::thread::hardware_concurrency();
-  std::cout << "[svMultiPhysics] rank " << rank << '/' << size
-            << " architecture host " << host
-            << " os " << os << " machine " << machine
-            << " cpu " << cpu_model
-            << " logical_cpus " << (logical_cpus ? std::to_string(logical_cpus) : "unknown")
-            << " node_gpus " << gpu_devices()
-            << std::endl;
+  std::ostringstream line;
+  line << "[svMultiPhysics] rank " << rank << '/' << size
+       << " architecture host " << host
+       << " os " << os << " machine " << machine
+       << " cpu " << cpu_model
+       << " logical_cpus " << (logical_cpus ? std::to_string(logical_cpus) : "unknown")
+       << " node_gpus " << gpu_devices();
+  return line.str();
+}
+
+
+static void print_runtime_identity(int rank, int size)
+{
+  const std::string local_line = architecture_line(rank, size);
+  const int local_length = static_cast<int>(local_line.size());
+  std::vector<int> lengths(rank == 0 ? size : 0);
+  MPI_Gather(&local_length, 1, MPI_INT, lengths.data(), 1, MPI_INT, 0, MPI_COMM_WORLD);
+
+  std::vector<int> offsets(rank == 0 ? size : 0);
+  int total_length = 0;
+  if (rank == 0) {
+    for (int i = 0; i < size; ++i) {
+      offsets[i] = total_length;
+      total_length += lengths[i];
+    }
+  }
+  std::vector<char> gathered(rank == 0 ? total_length : 0);
+  MPI_Gatherv(local_line.data(), local_length, MPI_CHAR,
+              gathered.data(), lengths.data(), offsets.data(), MPI_CHAR,
+              0, MPI_COMM_WORLD);
+
+  if (rank == 0) {
+    print_version(rank, size);
+    for (int i = 0; i < size; ++i) {
+      std::cout.write(gathered.data() + offsets[i], lengths[i]);
+      std::cout.put('\n');
+    }
+    std::cout.flush();
+  }
 }
 
 
@@ -707,8 +739,7 @@ int main(int argc, char *argv[])
   MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
 
-  print_version(mpi_rank, mpi_size);
-  print_architecture(mpi_rank, mpi_size);
+  print_runtime_identity(mpi_rank, mpi_size);
   if (std::string(argv[1]) == "--architecture") {
     MPI_Finalize();
     return 0;
