@@ -1428,7 +1428,7 @@ void Integrator::corrector_taylor_hood()
   auto& cDmn = com_mod.cDmn;
   auto& Yn = solutions_.current.get_velocity();
 
-  // Check for something ...
+  // Only meshes with a Taylor-Hood pressure space (nFs == 2) need this correction.
   //
   bool THflag = false;
 
