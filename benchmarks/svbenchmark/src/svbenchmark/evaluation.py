@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from typing import Self, Literal
 from .execution import Command, RunResult, capture_command
-from ._expect import expect_float, expect_float_positive
+from ._expect import expect_float, expect_float_positive, expect_keys
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,6 +22,10 @@ class EvaluationCriterion:
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, object]) -> Self:
+        expect_keys(
+            data, name, required=("argv", "reference"), optional=("atol", "rtol", "cwd")
+        )
+
         reference = expect_float(data["reference"], "reference")
         command = Command.from_dict(data)
         tolerance = cls.resolve_tolerance_from_dict(data)
@@ -132,7 +136,6 @@ def evaluate_criterion(
                 status = EvaluationStatus.PASSED
             else:
                 status = EvaluationStatus.FAILED
-
 
     return EvaluationCriterionResult(
         reference=criterion.reference,

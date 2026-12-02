@@ -9,7 +9,7 @@ from platform import uname
 from os import cpu_count
 from datetime import datetime, UTC
 
-from ._expect import expect_str, expect_str_array
+from ._expect import expect_str, expect_str_array, expect_keys
 
 
 @dataclass(frozen=True)
@@ -66,6 +66,8 @@ class SolverRun:
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, object]) -> Self:
+        expect_keys(data, name, required=("input",), optional=("cwd",))
+
         input_str = expect_str(data["input"], "input")
         cwd = Path(expect_str(data.get("cwd", ""), "cwd"))
 
@@ -149,6 +151,7 @@ class NamedCommand:
         Creates a Command from a dictionary, raises errors if the argv does not exist or is incorrectly
         formatted
         """
+        expect_keys(data, name, required=("argv",), optional=("cwd",))
         command = Command.from_dict(data)
 
         return cls(name, command)

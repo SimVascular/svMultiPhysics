@@ -64,3 +64,58 @@ def test_wrong_schema_version(clean_manifest, schema_value):
     clean_manifest["schema"] = schema_value
     with pytest.raises(ValueError):
         Benchmark.from_toml_dict(Path(""), data_dict)
+
+
+def test_rejects_unknown_root_key(clean_manifest):
+    clean_manifest["preproces"] = clean_manifest.pop("preprocess")
+
+    with pytest.raises(ValueError):
+        Benchmark.from_toml_dict(Path(""), clean_manifest)
+
+
+@pytest.mark.parametrize(
+    "phase", ("solver", "evaluation", "preprocess", "postprocess", "cleanup")
+)
+def test_rejects_unknown_entry_field(clean_manifest, phase):
+    entry = next(iter(clean_manifest[phase].values()))
+    entry["unexpected"] = "typo"
+
+    with pytest.raises(ValueError):
+        Benchmark.from_toml_dict(Path(""), clean_manifest)
+
+
+def test_solver_cwd_is_optional(clean_manifest):
+    entry = next(iter(clean_manifest["solver"].values()))
+    entry.pop("cwd")
+
+    benchmark = Benchmark.from_toml_dict(Path(""), clean_manifest)
+
+    assert benchmark.solver[0].cwd == Path(".")
+
+
+@pytest.mark.parametrize("phase", ("preprocess", "postprocess", "cleanup"))
+def test_accepts_empty_optional_phase(clean_manifest, phase):
+    clean_manifest[phase] = {}
+
+    benchmark = Benchmark.from_toml_dict(Path(""), clean_manifest)
+
+    assert getattr(benchmark, phase) == ()
+
+
+@pytest.mark.parametrize("phase", ("solver", "evaluation"))
+def test_rejects_empty_required_phase(clean_manifest, phase):
+    clean_manifest[phase] = {}
+
+    with pytest.raises(ValueError):
+        Benchmark.from_toml_dict(Path(""), clean_manifest)
+
+
+def test_rejects_flat_evaluation_table(clean_manifest):
+    clean_manifest["evaluation"] = {
+        "argv": ["python", "evaluate.py"],
+        "reference": 0,
+        "atol": 0.001,
+    }
+
+    with pytest.raises(ValueError):
+        Benchmark.from_toml_dict(Path(""), clean_manifest)

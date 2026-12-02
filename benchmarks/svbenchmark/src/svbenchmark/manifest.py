@@ -6,7 +6,7 @@ from typing import Callable, Mapping, Self
 
 from .evaluation import EvaluationCriterion, EvaluationCriterionResult
 from .execution import NamedCommand, RunResult, SolverRun, SolverRunResult
-from ._expect import expect_int, expect_str, expect_table
+from ._expect import expect_int, expect_str, expect_table, expect_keys
 
 _SCHEMA_VERSION = 1  # only support SCHEMA_VERSION 1
 
@@ -53,6 +53,14 @@ class Benchmark:
 
         # parse the toml_dictionary
         base_directory = base_directory.resolve()
+        # check the that all required keys, at the top level
+        expect_keys(
+            data,
+            "root",
+            required=("solver", "evaluation", "name", "schema", "reference_source"),
+            optional=("preprocess", "postprocess", "cleanup"),
+        )
+
         name = expect_str(data["name"], "name")
         schema = expect_int(data["schema"], "schema")
         if schema != _SCHEMA_VERSION:
@@ -71,11 +79,11 @@ class Benchmark:
             preprocess_data = tuple()
 
         # solver (required)
-        if "solver" not in data:
-            raise ValueError("'Solver' table needs to be in TOML")
         solver_data = unpack_to_tuple(
             extract_dictionary("solver", data), SolverRun.from_dict
         )
+        if not solver_data:
+            raise ValueError("Solver tables cannot be empty")
 
         # postprocess
         if "postprocess" in data:
@@ -85,12 +93,12 @@ class Benchmark:
         else:
             postprocess_data = tuple()
 
-        # evaluation
-        if "evaluation" not in data:
-            raise ValueError("'Evaluation' table needs to be in TOML")
+        # evaluation (required)
         evaluation_data = unpack_to_tuple(
             extract_dictionary("evaluation", data), EvaluationCriterion.from_dict
         )
+        if not evaluation_data:
+            raise ValueError("Evaluation tables cannot be empty")
 
         # cleanup
         if "cleanup" in data:
