@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .conftest import cpp_exec
+from .conftest import OVERSUBSCRIBE_FLAG, cpp_exec
 
 
 def test_release_manifest_and_tag_must_match(tmp_path):
@@ -226,10 +226,26 @@ def test_solver_reports_tag_and_commit():
     )
 
 
-def test_normal_solver_run_does_not_report_release_identity(tmp_path):
+def test_solver_reports_architecture_on_each_rank():
+    command = ["mpirun"]
+    if OVERSUBSCRIBE_FLAG:
+        command.append(OVERSUBSCRIBE_FLAG)
+    command.extend(["-np", "2", cpp_exec, "--architecture"])
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    for label in ("version", "architecture"):
+        assert sorted(re.findall(
+            rf"^\[svMultiPhysics\] rank (\d)/2 {label} ",
+            result.stdout, re.MULTILINE,
+        )) == ["0", "1"]
+    assert len(re.findall(r" node_gpus \S+\n", result.stdout)) == 2
+
+
+def test_normal_solver_run_reports_release_identity(tmp_path):
     result = subprocess.run(
         [cpp_exec, str(tmp_path / "missing.xml")],
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode != 0
-    assert "[svMultiPhysics] version " not in result.stdout
+    assert "[svMultiPhysics] rank 0/1 version " in result.stdout
+    assert "[svMultiPhysics] rank 0/1 architecture " in result.stdout
