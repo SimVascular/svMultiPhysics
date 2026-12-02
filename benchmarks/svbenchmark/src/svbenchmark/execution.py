@@ -177,22 +177,51 @@ class CaptureResult:
     stderr: str
 
 
+class RunCommandError(subprocess.CalledProcessError):
+    """
+    A CalledProcessError which keeps a constructed RunResult attached. This allows for
+    easier serialization for JSON report construction
+    """
+
+    def __init__(
+        self, cause: subprocess.CalledProcessError, run_result: RunResult
+    ) -> None:
+        super().__init__(
+            cause.returncode, cause.cmd, output=cause.output, stderr=cause.stderr
+        )
+        self.run_result = run_result
+
+
 def run_command(command: Command, cwd: Path) -> RunResult:
     """
     Runs a step based on its context which provides a run.
     """
     execution_environment = ExecutionEnvironment.capture()
     start_time = time.perf_counter()
-    result = subprocess.run(command.argv, cwd=cwd.joinpath(command.cwd), check=True)
+    failure: subprocess.CalledProcessError | None = None
+
+    try:
+        completed = subprocess.run(
+            command.argv, cwd=cwd.joinpath(command.cwd), check=True
+        )
+        returncode = completed.returncode
+    except subprocess.CalledProcessError as e:
+        failure = e
+        returncode = e.returncode
+
     end_time = time.perf_counter()
 
-    return RunResult(
+    run_result = RunResult(
         run_cmd=command.to_str(),
         run_time_seconds=end_time - start_time,
-        returncode=result.returncode,
+        returncode=returncode,
         execution_environment=execution_environment,
         utc=datetime.now(UTC),
     )
+
+    if failure is not None:
+        raise RunCommandError(failure, run_result) from failure
+    return run_result
 
 
 def capture_command(command: Command, cwd: Path) -> CaptureResult:
