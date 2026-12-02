@@ -1,18 +1,24 @@
 # svbenchmark
 
-This is a work in progress harness for running benchmarks in SVMultiPhysics.
 
-## install
+`svbenchmark` is a work-in-progress harness for running benchmarks in svMultiPhysics.
 
-The easiest way to install is to use pip:
+## Installation
 
-``` bash
-pip install benchmarks/svbenchmark
+Install `svbenchmark` in a Python 3.12+ virtual environment. If you already have
+an environment, activate it and skip the first two commands. Otherwise, from the
+repository root, use Python's built-in `venv`:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ./benchmarks/svbenchmark
 ```
 
-Because this package is expected to change, it may be better to install it in "editable" mode so that it uses a link instead of copying the current version into your pipenv
+If you're developing `svbenchmark`, use an editable install instead of the last
+command so changes to the source take effect without reinstalling:
 
-``` bash
-pip install -e benchmarks/svbenchmark
+```bash
+python -m pip install -e ./benchmarks/svbenchmark
 ```
 
