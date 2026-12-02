@@ -195,7 +195,7 @@ ci_run_rank_tests() {
   shift 2
 
   echo "Running rank-$rank tests with $workers worker(s)"
-  SVMP_TEST_PROCS="$rank" conda run --no-capture-output -n svmultiphysics pytest -v -rfEP --durations=0 "$@" -n "$workers" --dist=loadfile
+  SVMP_TEST_PROCS="$rank" pytest -v -rfEP --durations=0 "$@" -n "$workers" --dist=loadfile
 }
 
 ci_run_integration_tests() {
@@ -204,10 +204,25 @@ ci_run_integration_tests() {
   local rank
   local ranks=()
 
+  # The sv0D test cases leave the interface library folder unset, so the
+  # solver's dlopen finds the library through the dynamic loader search path.
+  local svzerod_lib_dir="$GITHUB_WORKSPACE/svZeroDSolver/build/src/interface"
+  if [ "$(uname)" = Darwin ]; then
+    export DYLD_LIBRARY_PATH="$svzerod_lib_dir${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+  else
+    export LD_LIBRARY_PATH="$svzerod_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+
+  # pytest runs from the activated environment, not through 'conda run':
+  # 'conda run' relaunches through the first bash on PATH, and on macOS
+  # System Integrity Protection removes DYLD_LIBRARY_PATH when /bin/bash starts.
+  eval "$(conda shell.bash hook)"
+  conda activate svmultiphysics
+
   git lfs pull
   cd tests
   if [ "${SVMP_PARALLEL_INTEGRATION_TESTS:-false}" = true ]; then
-    conda run -n svmultiphysics pip install pytest-xdist
+    pip install pytest-xdist
     IFS=, read -r -a ranks <<< "${SVMP_TEST_PROCS-1,3,4}"
     for rank in "${ranks[@]}"; do
       if [ "$rank" = 1 ]; then
@@ -217,7 +232,7 @@ ci_run_integration_tests() {
       fi
     done
   else
-    conda run --no-capture-output -n svmultiphysics pytest -v -rfEP --durations=0
+    pytest -v -rfEP --durations=0
   fi
 }
 
@@ -291,8 +306,10 @@ ci_run_installed_svmultiphysics_tests() {
   local executable interface
 
   read -r executable interface < <(ci_installed_svmultiphysics_paths) || return 1
-  mkdir -p "$(dirname "$result_file")" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface"
-  ln -sfn "$interface" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface/libsvzero_interface.so"
+  mkdir -p "$(dirname "$result_file")"
+  # The sv0D test cases leave the interface library folder unset, so the
+  # solver's dlopen finds the installed library through LD_LIBRARY_PATH.
+  export LD_LIBRARY_PATH="$(dirname "$interface")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export SVMP_SOLVER_EXECUTABLE="$executable"
   (
     cd "${GITHUB_WORKSPACE}/tests"
