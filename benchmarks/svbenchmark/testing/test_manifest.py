@@ -2,6 +2,7 @@ from pathlib import Path
 import tomllib
 import pytest
 from svbenchmark.manifest import Benchmark
+from svbenchmark import load_benchmark
 
 
 # use the clean_manifest toml to create a clean data_dict
@@ -16,6 +17,14 @@ def clean_manifest():
 def test_from_toml(clean_manifest):
     Benchmark.from_toml_dict(Path(""), clean_manifest)
 
+@pytest.mark.parametrize("path_type", [Path, str])
+def test_load_benchmark(path_type):
+    path = Path(__file__).resolve().parent / "fixtures" / "clean_manifest.toml"
+
+    benchmark = load_benchmark(path_type(path))
+
+    assert benchmark.name == "Poiseuille_cylinder_bc_neuman"
+    assert benchmark.base_directory == path.parent
 
 @pytest.mark.parametrize(
     "missing_key", ("schema", "name", "reference_source", "solver", "evaluation")
