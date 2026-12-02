@@ -1,6 +1,12 @@
 import pytest
 from pathlib import Path
-from svbenchmark.execution import run_command, Command, SolverRun, SolveExecutionContext, RunCommandError
+from svbenchmark.execution import (
+    run_command,
+    Command,
+    SolverRun,
+    SolveExecutionContext,
+    RunCommandError,
+)
 
 
 def test_run_cmd():
@@ -20,6 +26,7 @@ def test_run_cmd_error():
     assert error.returncode == error.run_result.returncode == 1
     assert error.run_result.run_cmd == cmd.to_str()
     assert error.run_result.run_time_seconds >= 0
+
 
 def test_solver_builds_mpiexec_command():
     run = SolverRun(name="solve", input=Path("solver.xml"), cwd=Path("case"))
