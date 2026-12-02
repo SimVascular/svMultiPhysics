@@ -640,14 +640,14 @@ static std::string architecture_line(int rank, int size)
   std::string cpu_model = "unknown";
 #if defined(__linux__)
   std::ifstream cpuinfo("/proc/cpuinfo");
-  std::string line;
-  while (std::getline(cpuinfo, line)) {
-    if (line.compare(0, 10, "model name") == 0) {
-      const auto colon = line.find(':');
+  std::string cpuinfo_line;
+  while (std::getline(cpuinfo, cpuinfo_line)) {
+    if (cpuinfo_line.compare(0, 10, "model name") == 0) {
+      const auto colon = cpuinfo_line.find(':');
       if (colon != std::string::npos) {
-        const auto start = line.find_first_not_of(" \t", colon + 1);
+        const auto start = cpuinfo_line.find_first_not_of(" \t", colon + 1);
         if (start != std::string::npos) {
-          cpu_model = line.substr(start);
+          cpu_model = cpuinfo_line.substr(start);
           break;
         }
       }
