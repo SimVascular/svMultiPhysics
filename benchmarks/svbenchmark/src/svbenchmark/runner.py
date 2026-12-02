@@ -1,3 +1,4 @@
+from enum import StrEnum
 from pathlib import Path
 from typing import Mapping, cast
 
@@ -10,7 +11,7 @@ from .execution import (
     run_command,
     SolverRunResult,
 )
-from .evaluation import EvaluationCriterionResult, evaluate_criterion
+from .evaluation import EvaluationCriterionResult, EvaluationStatus, evaluate_criterion
 
 
 def run_benchmark(
@@ -176,3 +177,36 @@ def run_cleanup(
     return _run_named_commands(
         benchmark.cleanup, benchmark.base_directory, continue_on_error
     )
+
+
+class BenchmarkRunStatus(StrEnum):
+    PASS = "pass"
+    FAIL = "fail"
+
+
+def determine_benchmark_status(result: BenchmarkRunResult) -> BenchmarkRunStatus:
+    """
+    Determines a pass or fail based on the results in the BenchmarkRunResult. Returns a BenchmarkRunStatus.FAIL if *any* of the steps failed.
+    Missing required steps (Solver or Evaluation) will also return a BenchmarkRunStatus.FAIL
+    """
+
+    if not result.solver or not result.evaluation:
+        return BenchmarkRunStatus.FAIL
+
+    command_phases = (
+        result.preprocess,
+        result.solver,
+        result.postprocess,
+        result.cleanup,
+    )
+    if any(run.returncode != 0 for phase in command_phases for run in phase.values()):
+        return BenchmarkRunStatus.FAIL
+
+    if any(
+        criterion.run_result.returncode != 0
+        or criterion.status != EvaluationStatus.PASSED
+        for criterion in result.evaluation.values()
+    ):
+        return BenchmarkRunStatus.FAIL
+
+    return BenchmarkRunStatus.PASS

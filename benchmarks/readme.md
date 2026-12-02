@@ -78,6 +78,10 @@ local_solve_context = svbenchmark.SolveExecutionContext(
 benchmark_results = svbenchmark.run_benchmark(benchmark, local_solve_context)
 # write the results
 svbenchmark.write_benchmark_json(benchmark_results, Path("results.json"))
+# determine if successful
+status = svbenchmark.determine_benchmark_status(benchmark_results)
+# exit nonzero if the benchmark failed
+raise SystemExit(0 if status == "pass" else 1)
 ```
 
 ## Evaluation Criteria

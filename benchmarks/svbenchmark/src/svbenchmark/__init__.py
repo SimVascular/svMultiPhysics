@@ -9,3 +9,4 @@ from .runner import (
 from .manifest import load_benchmark
 from .execution import SolveExecutionContext
 from .report import write_benchmark_json
+from .runner import determine_benchmark_status
