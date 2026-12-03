@@ -9,7 +9,7 @@
 //
 #include "Simulation.h"
 #include "Integrator.h"
-#include "simvascular_version.h"
+#include "RuntimeIdentity.h"
 
 #include "all_fun.h"
 #include "bf.h"
@@ -35,20 +35,7 @@
 #include <iomanip>
 #include <iostream>
 #include <cmath>
-#include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <thread>
-#include <vector>
-
-#if defined(__linux__) || defined(__APPLE__)
-#include <sys/utsname.h>
-#endif
-#if defined(__APPLE__)
-#include <sys/sysctl.h>
-#endif
 
 //------------------------
 // add_eq_linear_algebra
@@ -559,154 +546,6 @@ void run_simulation(Simulation* simulation)
 }
 
 
-static void print_version(int rank = -1, int size = 0)
-{
-#if defined(WITH_TRILINOS) && defined(USE_PETSC)
-  const char* configuration = "trilinos-petsc";
-#elif defined(WITH_TRILINOS)
-  const char* configuration = "trilinos";
-#elif defined(USE_PETSC)
-  const char* configuration = "petsc";
-#else
-  const char* configuration = "default";
-#endif
-  std::cout << "[svMultiPhysics] ";
-  if (rank >= 0) {
-    std::cout << "rank " << rank << '/' << size << ' ';
-  }
-  std::cout << "version " << SV_FULL_VERSION
-            << " tag " << SV_SOURCE_TAG
-            << " commit " << SV_SOURCE_COMMIT
-            << " configuration " << configuration << std::endl;
-}
-
-
-static std::string gpu_devices()
-{
-#if defined(__linux__)
-  std::vector<std::string> devices;
-  std::error_code error;
-  std::filesystem::directory_iterator entry("/sys/bus/pci/devices", error);
-  const std::filesystem::directory_iterator end;
-  for (; !error && entry != end; entry.increment(error)) {
-    std::string pci_class;
-    std::string vendor;
-    std::string device;
-    std::ifstream(entry->path() / "class") >> pci_class;
-    if (pci_class.compare(0, 4, "0x03") != 0) {
-      continue;
-    }
-    std::ifstream(entry->path() / "vendor") >> vendor;
-    std::ifstream(entry->path() / "device") >> device;
-    if (!vendor.empty() && !device.empty()) {
-      devices.push_back(entry->path().filename().string() + "=" + vendor + ":" + device);
-    }
-  }
-  if (error) {
-    return "unknown";
-  }
-  if (devices.empty()) {
-    return "none";
-  }
-  std::sort(devices.begin(), devices.end());
-  std::ostringstream result;
-  for (const auto& device : devices) {
-    if (result.tellp() > 0) {
-      result << ',';
-    }
-    result << device;
-  }
-  return result.str();
-#else
-  return "unknown";
-#endif
-}
-
-
-static std::string architecture_line(int rank, int size)
-{
-  std::string host = "unknown";
-  std::string os = "unknown";
-  std::string machine = "unknown";
-#if defined(__linux__) || defined(__APPLE__)
-  struct utsname system_info;
-  if (uname(&system_info) == 0) {
-    host = system_info.nodename;
-    os = system_info.sysname;
-    machine = system_info.machine;
-  }
-#endif
-
-  std::string cpu_model = "unknown";
-#if defined(__linux__)
-  std::ifstream cpuinfo("/proc/cpuinfo");
-  std::string cpuinfo_line;
-  while (std::getline(cpuinfo, cpuinfo_line)) {
-    if (cpuinfo_line.compare(0, 10, "model name") == 0) {
-      const auto colon = cpuinfo_line.find(':');
-      if (colon != std::string::npos) {
-        const auto start = cpuinfo_line.find_first_not_of(" \t", colon + 1);
-        if (start != std::string::npos) {
-          cpu_model = cpuinfo_line.substr(start);
-          break;
-        }
-      }
-    }
-  }
-#elif defined(__APPLE__)
-  size_t brand_size = 0;
-  if (sysctlbyname("machdep.cpu.brand_string", nullptr, &brand_size, nullptr, 0) == 0 && brand_size > 0) {
-    std::string brand(brand_size, '\0');
-    if (sysctlbyname("machdep.cpu.brand_string", &brand[0], &brand_size, nullptr, 0) == 0) {
-      brand.resize(brand_size - 1);
-      cpu_model = brand;
-    }
-  }
-#endif
-
-  const auto logical_cpus = std::thread::hardware_concurrency();
-  std::ostringstream line;
-  line << "[svMultiPhysics] rank " << rank << '/' << size
-       << " architecture host " << host
-       << " os " << os << " machine " << machine
-       << " cpu " << cpu_model
-       << " logical_cpus " << (logical_cpus ? std::to_string(logical_cpus) : "unknown")
-       << " node_gpus " << gpu_devices();
-  return line.str();
-}
-
-
-static void print_runtime_identity(int rank, int size)
-{
-  const std::string local_line = architecture_line(rank, size);
-  const int local_length = static_cast<int>(local_line.size());
-  std::vector<int> lengths(rank == 0 ? size : 0);
-  MPI_Gather(&local_length, 1, MPI_INT, lengths.data(), 1, MPI_INT, 0, MPI_COMM_WORLD);
-
-  std::vector<int> offsets(rank == 0 ? size : 0);
-  int total_length = 0;
-  if (rank == 0) {
-    for (int i = 0; i < size; ++i) {
-      offsets[i] = total_length;
-      total_length += lengths[i];
-    }
-  }
-  std::vector<char> gathered(rank == 0 ? total_length : 0);
-  MPI_Gatherv(local_line.data(), local_length, MPI_CHAR,
-              gathered.data(), lengths.data(), offsets.data(), MPI_CHAR,
-              0, MPI_COMM_WORLD);
-
-  if (rank == 0) {
-    print_version(rank, size);
-    for (int i = 0; i < size; ++i) {
-      std::cout.write(gathered.data() + offsets[i], lengths[i]);
-      std::cout.put('\n');
-    }
-    std::cout.flush();
-  }
-}
-
-
 /// @brief Run a simulation from the command line using the name of a solver input 
 /// XML file as an argument.
 //
@@ -718,7 +557,7 @@ int main(int argc, char *argv[])
   }
 
   if (std::string(argv[1]) == "--version") {
-    print_version();
+    runtime_identity::print_version();
     return 0;
   }
 
@@ -739,7 +578,7 @@ int main(int argc, char *argv[])
   MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
 
-  print_runtime_identity(mpi_rank, mpi_size);
+  runtime_identity::print_runtime_identity(mpi_rank, mpi_size);
   if (std::string(argv[1]) == "--architecture") {
     MPI_Finalize();
     return 0;

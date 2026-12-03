@@ -226,7 +226,7 @@ def test_solver_reports_tag_and_commit():
     )
 
 
-def test_solver_reports_architecture_on_each_rank():
+def test_solver_reports_architecture_once_per_node():
     command = ["mpirun"]
     if OVERSUBSCRIBE_FLAG:
         command.append(OVERSUBSCRIBE_FLAG)
@@ -234,11 +234,16 @@ def test_solver_reports_architecture_on_each_rank():
     result = subprocess.run(command, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == 3
+    assert len(lines) == 2
     assert lines[0].startswith("[svMultiPhysics] rank 0/2 version ")
-    assert lines[1].startswith("[svMultiPhysics] rank 0/2 architecture ")
-    assert lines[2].startswith("[svMultiPhysics] rank 1/2 architecture ")
-    assert len(re.findall(r" node_gpus \S+\n", result.stdout)) == 2
+    assert re.match(
+        r"\[svMultiPhysics\] node \S+ ranks 0-1/2 architecture ",
+        lines[1],
+    )
+    memory = re.search(r" physical_memory_bytes ([0-9]+) node_gpus ", lines[1])
+    assert memory
+    assert int(memory.group(1)) > 0
+    assert len(re.findall(r" node_gpus \S+\n", result.stdout)) == 1
 
 
 def test_normal_solver_run_reports_release_identity(tmp_path):
@@ -248,4 +253,7 @@ def test_normal_solver_run_reports_release_identity(tmp_path):
     )
     assert result.returncode != 0
     assert "[svMultiPhysics] rank 0/1 version " in result.stdout
-    assert "[svMultiPhysics] rank 0/1 architecture " in result.stdout
+    assert re.search(
+        r"\[svMultiPhysics\] node \S+ ranks 0/1 architecture ",
+        result.stdout,
+    )
