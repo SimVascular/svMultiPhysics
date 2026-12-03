@@ -68,6 +68,10 @@ static std::string gpu_devices()
     }
     std::ifstream(entry->path() / "vendor") >> vendor;
     std::ifstream(entry->path() / "device") >> device;
+    // Exclude display-only adapters such as the SKX nodes' management video device.
+    if (vendor != "0x10de" && vendor != "0x1002" && vendor != "0x8086") {
+      continue;
+    }
     if (!vendor.empty() && !device.empty()) {
       devices.push_back(entry->path().filename().string() + "=" + vendor + ":" + device);
     }
