@@ -297,8 +297,6 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         }
       }
 
-      // The continuity weight keeps this element Jacobian. Pressure gradients
-      // are mapped from it, rather than from the straight corner element.
       if (vmsStab) {
         Nqx = Nwx;
       } else {

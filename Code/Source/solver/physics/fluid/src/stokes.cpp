@@ -168,8 +168,6 @@ void construct_stokes(ComMod& com_mod, const mshType& lM, const SolutionStates& 
         }
       }
 
-      // Pressure gradients use the element geometry, so the continuity
-      // weight keeps the quadratic Jacobian on a curved element.
       if (lStab) {
         Nqx = Nwx;
       } else {

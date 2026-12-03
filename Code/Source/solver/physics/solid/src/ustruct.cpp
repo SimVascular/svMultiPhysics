@@ -360,8 +360,6 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
         }
       }
 
-      // Pressure gradients use the element geometry, so the continuity
-      // weight keeps the quadratic Jacobian on a curved element.
       if (vmsStab) {
         Nqx = Nwx;
       } else {
