@@ -13,6 +13,7 @@
 #include "fsils_api.hpp"
 
 #include <memory>
+#include <stdexcept>
 
 namespace spar_mul {
 
@@ -239,6 +240,10 @@ void fsils_spar_mul_sv_ss(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Ve
     const int dof, const Array<double>& K, const Vector<double>& L, const Vector<double>& U,
     Array<double>& KU, Vector<double>& LU)
 {
+  if (dof > consts::maxNSD) {
+    throw std::runtime_error("[fsils_spar_mul_sv_ss] dof must not exceed consts::maxNSD");
+  }
+
   int nNo = lhs.nNo;
 
   // Rows 0 to dof-1 hold K * U and row dof holds L * U. Every entry is set
