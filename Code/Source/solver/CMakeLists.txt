@@ -326,6 +326,8 @@ simvascular_add_executable(${SV_MULTIPHYSICS_EXE}
   INSTALL_COMP CoreExecutables
   INSTALL_DESTINATION ${SV_INSTALL_RUNTIME_DIR})
 
+target_compile_definitions(${SV_MULTIPHYSICS_EXE} PRIVATE SV_CMAKE_BUILD_TYPE="$<CONFIG>")
+
 target_link_libraries(${SV_MULTIPHYSICS_EXE}
   ${SVMP_ARCHITECTURE_TARGETS}
   ${GLOBAL_LIBRARIES}
@@ -399,6 +401,7 @@ if(ENABLE_UNIT_TEST)
 
   # include source files (same as what svMultiPhysics does except for main.cpp)
   add_executable(run_all_unit_tests ${CSRCS})
+  target_compile_definitions(run_all_unit_tests PRIVATE SV_CMAKE_BUILD_TYPE="$<CONFIG>")
   target_include_directories(run_all_unit_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/physics/electrophysiology/src)
   

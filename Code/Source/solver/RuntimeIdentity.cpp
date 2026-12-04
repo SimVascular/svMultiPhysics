@@ -29,17 +29,22 @@
 
 namespace runtime_identity {
 
-void print_version(int rank, int size)
+static const char* configuration_name()
 {
 #if defined(WITH_TRILINOS) && defined(USE_PETSC)
-  const char* configuration = "trilinos-petsc";
+  return "trilinos-petsc";
 #elif defined(WITH_TRILINOS)
-  const char* configuration = "trilinos";
+  return "trilinos";
 #elif defined(USE_PETSC)
-  const char* configuration = "petsc";
+  return "petsc";
 #else
-  const char* configuration = "default";
+  return "default";
 #endif
+}
+
+
+void print_version(int rank, int size)
+{
   std::cout << "[svMultiPhysics] ";
   if (rank >= 0) {
     std::cout << "rank " << rank << '/' << size << ' ';
@@ -47,7 +52,8 @@ void print_version(int rank, int size)
   std::cout << "version " << SV_FULL_VERSION
             << " tag " << SV_SOURCE_TAG
             << " commit " << SV_SOURCE_COMMIT
-            << " configuration " << configuration << std::endl;
+            << " configuration " << configuration_name()
+            << " build_type " << SV_CMAKE_BUILD_TYPE << std::endl;
 }
 
 
@@ -185,7 +191,7 @@ static std::string architecture_line(const std::string& ranks, int size)
 
   const auto logical_cpus = std::thread::hardware_concurrency();
   std::ostringstream line;
-  line << "[svMultiPhysics] node " << host << " ranks " << ranks << '/' << size
+  line << "node " << host << " ranks " << ranks << '/' << size
        << " architecture"
        << " os " << os << " machine " << machine
        << " cpu " << cpu_model
@@ -196,7 +202,7 @@ static std::string architecture_line(const std::string& ranks, int size)
 }
 
 
-void print_runtime_identity(int rank, int size)
+Snapshot print_runtime_identity(int rank, int size)
 {
   MPI_Comm node_comm;
   MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, rank, MPI_INFO_NULL, &node_comm);
@@ -228,17 +234,24 @@ void print_runtime_identity(int rank, int size)
               gathered.data(), lengths.data(), offsets.data(), MPI_CHAR,
               0, MPI_COMM_WORLD);
 
+  Snapshot snapshot;
   if (rank == 0) {
+    snapshot.version = SV_FULL_VERSION;
+    snapshot.tag = SV_SOURCE_TAG;
+    snapshot.commit = SV_SOURCE_COMMIT;
+    snapshot.configuration = configuration_name();
+    snapshot.build_type = SV_CMAKE_BUILD_TYPE;
     print_version(rank, size);
     for (int i = 0; i < size; ++i) {
       if (lengths[i] == 0) {
         continue;
       }
-      std::cout.write(gathered.data() + offsets[i], lengths[i]);
-      std::cout.put('\n');
+      snapshot.nodes.emplace_back(gathered.data() + offsets[i], lengths[i]);
+      std::cout << "[svMultiPhysics] " << snapshot.nodes.back() << '\n';
     }
     std::cout.flush();
   }
+  return snapshot;
 }
 
 

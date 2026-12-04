@@ -128,6 +128,7 @@ bool Integrator::step(bool save_results) {
     auto& eq = com_mod.eq[cEq];
 
     eq.itr = eq.itr + 1;
+    simulation_->timings.count_newton_iteration();
 
     assemble_linear_system(eq);
 
@@ -343,6 +344,7 @@ void Integrator::apply_boundary_conditions() {
 //------------------------
 void Integrator::solve_linear_system() {
   SimulationTimings::Scope solve_time(simulation_->timings, SimulationTimings::Phase::linear_solve);
+  simulation_->timings.count_linear_solve();
   auto& com_mod = simulation_->com_mod;
   auto& eq = com_mod.eq[com_mod.cEq];
 

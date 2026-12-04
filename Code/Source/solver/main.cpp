@@ -350,6 +350,7 @@ void iterate_solution(Simulation* simulation)
                           cTS >= com_mod.saveATS;
 
     integrator.step(save_vtu);
+    simulation->timings.count_time_step();
 
     #ifdef debug_iterate_solution
     dmsg << ">>> End of Newton iteration" << std::endl;
@@ -585,7 +586,7 @@ int main(int argc, char *argv[])
   MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
 
-  runtime_identity::print_runtime_identity(mpi_rank, mpi_size);
+  const auto runtime_identity_snapshot = runtime_identity::print_runtime_identity(mpi_rank, mpi_size);
   if (std::string(argv[1]) == "--architecture") {
     MPI_Finalize();
     return 0;
@@ -668,7 +669,10 @@ int main(int argc, char *argv[])
     #endif
 
     // Run the simulation.
-    run_simulation(simulation);
+    {
+      SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+      run_simulation(simulation);
+    }
 
     #ifdef debug_main
     dmsg << "resetSim: " << simulation->com_mod.resetSim;
@@ -680,7 +684,10 @@ int main(int argc, char *argv[])
       #ifdef debug_main
       dmsg << "Calling remesh_restart" << " ..."; 
       #endif
-      remesh::remesh_restart(simulation);
+      {
+        SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+        remesh::remesh_restart(simulation);
+      }
       #ifdef debug_main
       dmsg << "Continue the simulation " << " ";
       #endif
@@ -689,12 +696,17 @@ int main(int argc, char *argv[])
     }
   }
 
-   for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+  {
+    SimulationTimings::Scope finalize_time(simulation->timings, SimulationTimings::Phase::finalization);
+    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
       auto& eq = simulation->com_mod.eq[iEq];
       finalize_linear_algebra(eq);
     }
+  }
 
-  simulation->timings.report(MPI_Wtime() - simulation_start, MPI_COMM_WORLD);
+  simulation->timings.report(file_name, simulation->chnl_mod.appPath,
+                             MPI_Wtime() - simulation_start, runtime_identity_snapshot,
+                             MPI_COMM_WORLD);
   MPI_Finalize();
   return 0;
 
