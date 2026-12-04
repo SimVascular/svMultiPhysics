@@ -33,7 +33,7 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
   int mynNo = lhs.mynNo;
 
   Vector<double> X(nNo), P(nNo), SP(nNo), DGP(nNo); 
-  Array<double> GP(dof,nNo), GLP(dof+1,nNo);
+  Array<double> GP(dof,nNo);
 
   double time = fsi_linear_solver::fsils_cpu_t();
   ls.success = false;
@@ -70,32 +70,8 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
 
     errO = err;
 
-    // GP = G * P and SP = L * P, summed in one traversal of the sparse graph
-    // and exchanged together as the rows of GLP.
-    for (int a = 0; a < nNo; a++) {
-      double s[consts::maxNSD+1] = {};
-      for (int j = lhs.rowPtr(0,a); j <= lhs.rowPtr(1,a); j++) {
-        double p = P(lhs.colPtr(j));
-        for (int m = 0; m < consts::maxNSD; m++) {
-          if (m < dof) {
-            s[m] += G(m,j) * p;
-          }
-        }
-        s[consts::maxNSD] += L(j) * p;
-      }
-      for (int m = 0; m < dof; m++) {
-        GLP(m,a) = s[m];
-      }
-      GLP(dof,a) = s[consts::maxNSD];
-    }
-    fsils_commuv(lhs, dof+1, GLP);
-
-    for (int a = 0; a < nNo; a++) {
-      for (int m = 0; m < dof; m++) {
-        GP(m,a) = GLP(m,a);
-      }
-      SP(a) = GLP(dof,a);
-    }
+    // GP = G * P and SP = L * P
+    spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, dof, G, L, P, GP, SP);
 
     for (auto& face : lhs.face) {
       if (face.coupledFlag) {
