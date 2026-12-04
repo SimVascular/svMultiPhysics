@@ -243,6 +243,7 @@ set(CSRCS
   remesh.h remesh.cpp
   remeshTet.cpp
   RuntimeIdentity.h RuntimeIdentity.cpp
+  SimulationTimings.h SimulationTimings.cpp
   prestrain.h prestrain.cpp
   set_bc.h set_bc.cpp
   svZeroD_interface.h svZeroD_interface.cpp

@@ -258,6 +258,7 @@ void iterate_solution(Simulation* simulation)
   // current solution. cTS is non-zero when restarting from a file or when
   // continuing after remeshing, where the time step has already been written.
   if (com_mod.saveVTK && cTS == 0 && com_mod.saveATS == 0) {
+    SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
     vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
   }
 
@@ -399,7 +400,10 @@ void iterate_solution(Simulation* simulation)
     dmsg << "Saving the TXT files containing ECGs ..." << std::endl;
     #endif
 
-    txt_ns::txt(simulation, false, solutions);
+    {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+      txt_ns::txt(simulation, false, solutions);
+    }
 
     if (com_mod.rmsh.isReqd &&           // remeshing is required...
         cTS % com_mod.rmsh.cpVar == 0) { // ...and this is a time step when the
@@ -457,6 +461,7 @@ void iterate_solution(Simulation* simulation)
 
     // Saving the result to restart bin file
     if (reached_stop_time_step || is_restart_output_step) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
       output::write_restart(simulation, com_mod.timeP, solutions);
     }
 
@@ -469,6 +474,7 @@ void iterate_solution(Simulation* simulation)
     #endif
 
     if (save_vtu) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
       vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
     }
 
@@ -508,6 +514,7 @@ void iterate_solution(Simulation* simulation)
 
       if (cm.mas(cm_mod)) {
         if (save_vtu) {
+          SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
           uris::uris_write_vtus(com_mod);
         }
       }
@@ -584,6 +591,8 @@ int main(int argc, char *argv[])
     return 0;
   }
 
+  const double simulation_start = MPI_Wtime();
+
 #ifdef ENABLE_ARRAY_INDEX_CHECKING
   if (mpi_rank == 0) {
     std::cout << "WARNING: Index checking is enabled" << std::endl;
@@ -615,13 +624,19 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Read files " << " ... ";
     #endif
-    read_files(simulation, file_name);
+    {
+      SimulationTimings::Scope input_time(simulation->timings, SimulationTimings::Phase::input);
+      read_files(simulation, file_name);
+    }
     
     // Distribute data to processors.
     #ifdef debug_main
     dmsg << "Distribute data to processors " << " ... ";
     #endif
-    distribute(simulation);
+    {
+      SimulationTimings::Scope distribution_time(simulation->timings, SimulationTimings::Phase::distribution);
+      distribute(simulation);
+    }
 
     // Initialize simulation data.
     //
@@ -630,13 +645,16 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Initialize " << " ... ";
     #endif
-    initialize(simulation, init_time);
+    {
+      SimulationTimings::Scope initialization_time(simulation->timings, SimulationTimings::Phase::initialization);
+      initialize(simulation, init_time);
 
-    // Create LinearAlgebra objects for each equation.
-    //
-    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
-      auto& eq = simulation->com_mod.eq[iEq];
-      add_eq_linear_algebra(simulation->com_mod, eq);
+      // Create LinearAlgebra objects for each equation.
+      //
+      for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+        auto& eq = simulation->com_mod.eq[iEq];
+        add_eq_linear_algebra(simulation->com_mod, eq);
+      }
     }
 
     #ifdef debug_main
@@ -676,6 +694,7 @@ int main(int argc, char *argv[])
       finalize_linear_algebra(eq);
     }
 
+  simulation->timings.report(MPI_Wtime() - simulation_start, MPI_COMM_WORLD);
   MPI_Finalize();
   return 0;
 

@@ -156,6 +156,45 @@ def test_release_manifest_change_reconfigures_reused_build(tmp_path):
     assert "SV_PACKAGE_VERSION disagrees with release.json" in mismatch.stderr
 
 
+def test_new_commit_reconfigures_reused_build(tmp_path):
+    source = tmp_path / "source"
+    module_dir = source / "Code" / "CMake"
+    module_dir.mkdir(parents=True)
+    repo = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repo / "Code/CMake/SimVascularReleaseIdentity.cmake",
+                    module_dir / "SimVascularReleaseIdentity.cmake")
+    (source / "release.json").write_text(json.dumps({
+        "major": 1, "minor": 0, "patch": 0, "build": 2,
+    }))
+    (source / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.22)\n"
+        "project(release_identity NONE)\n"
+        f'include("{module_dir / "SimVascularReleaseIdentity.cmake"}")\n'
+        'file(WRITE "${CMAKE_BINARY_DIR}/identity.txt" "${SV_SOURCE_COMMIT}")\n'
+    )
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    commit = ["git", "-C", str(source), "-c", "user.name=Test",
+              "-c", "user.email=test@example.com", "commit", "-qm"]
+    subprocess.run(commit + ["first"], check=True)
+
+    build = tmp_path / "build"
+    configured = subprocess.run(["cmake", "-S", str(source), "-B", str(build)],
+                                capture_output=True, text=True)
+    assert configured.returncode == 0, configured.stdout + configured.stderr
+    first_commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    assert (build / "identity.txt").read_text() == first_commit
+
+    time.sleep(1.1)
+    (source / "tracked.txt").write_text("second commit\n")
+    subprocess.run(["git", "-C", str(source), "add", "tracked.txt"], check=True)
+    subprocess.run(commit + ["second"], check=True)
+    second_commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    rebuilt = subprocess.run(["cmake", "--build", str(build)], capture_output=True, text=True)
+    assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
+    assert (build / "identity.txt").read_text() == second_commit
+
+
 def test_ci_helper_resolves_pinned_svzerodsolver_without_jq(tmp_path):
     commit = "62aecfece16302879257dc4b6a8a93ea19ebf19d"
     manifest = tmp_path / "release.json"
@@ -257,3 +296,33 @@ def test_normal_solver_run_reports_release_identity(tmp_path):
         r"\[svMultiPhysics\] node \S+ ranks 0/1 architecture ",
         result.stdout,
     )
+
+
+def test_successful_solver_run_reports_phase_timings(tmp_path):
+    case = Path(__file__).resolve().parent / "cases/fluid/pipe_RCR_3d"
+    shutil.copytree(case / "mesh", tmp_path / "mesh")
+    for name in ("solver.xml", "lumen_inlet.flow"):
+        shutil.copyfile(case / name, tmp_path / name)
+
+    command = ["mpirun"]
+    if OVERSUBSCRIBE_FLAG:
+        command.append(OVERSUBSCRIBE_FLAG)
+    command.extend(["-np", "2", cpp_exec, "solver.xml"])
+    result = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("[svMultiPhysics] Timing summary ") == 1
+
+    rows = re.findall(
+        r"^\[svMultiPhysics\]\s+(total|input|distribution|initialization|assembly|"
+        r"linear_solve|output|other)\s+([0-9]+\.[0-9]{3})\s+"
+        r"([0-9]+\.[0-9]{3})\s+([0-9]+\.[0-9]{3})$",
+        result.stdout,
+        re.MULTILINE,
+    )
+    assert [row[0] for row in rows] == [
+        "total", "input", "distribution", "initialization", "assembly",
+        "linear_solve", "output", "other",
+    ]
+    for _, minimum, mean, maximum in rows:
+        assert float(minimum) <= float(mean) <= float(maximum)
+    assert float(rows[0][3]) > 0
