@@ -70,8 +70,8 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
 
     errO = err;
 
-    // GP = G * P
-    spar_mul::fsils_spar_mul_sv(lhs, lhs.rowPtr, lhs.colPtr, dof, G, P, GP);
+    // GP = G * P and SP = L * P
+    spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, dof, G, L, P, GP, SP);
 
     for (auto& face : lhs.face) {
       if (face.coupledFlag) {
@@ -83,9 +83,6 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
 
     // DGP = K * GP
     spar_mul::fsils_spar_mul_vs(lhs, lhs.rowPtr, lhs.colPtr, dof, D, GP, DGP);
-
-    // SP = L * P
-    spar_mul::fsils_spar_mul_ss(lhs, lhs.rowPtr, lhs.colPtr, L, P, SP);
 
     // SP = SP - DGP
     omp_la::omp_sum_s(nNo, -1.0, SP, DGP);

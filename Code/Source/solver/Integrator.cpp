@@ -14,6 +14,7 @@
 #include "nn.h"
 #include "output.h"
 #include "post.h"
+#include "precond.h"
 #include "ris.h"
 #include "set_bc.h"
 #include "solid/ustruct.h"
@@ -589,6 +590,9 @@ void Integrator::compute_residual_weights(Array<double> &weights) const {
 
   fsi_linear_solver::fsils_commuv(lhs, dof, weights);
 
+  // The summed diagonal, which the pressure scaling needs below
+  const Array<double> diagonal = weights;
+
   for (int i = 0; i < weights.size(); i++) {
     // A degree of freedom the tangent does not reach is left unscaled.
     weights(i) = utils::is_zero(weights(i))
@@ -597,6 +601,7 @@ void Integrator::compute_residual_weights(Array<double> &weights) const {
   }
 
   mask_constrained_dofs(weights);
+  precond::scale_zero_diagonal_pressure(lhs, dof, Val, diagonal, weights);
 }
 
 //------------------------
@@ -1430,7 +1435,7 @@ void Integrator::corrector_taylor_hood()
   auto& cDmn = com_mod.cDmn;
   auto& Yn = solutions_.current.get_velocity();
 
-  // Check for something ...
+  // Only meshes with a Taylor-Hood pressure space (nFs == 2) need this correction.
   //
   bool THflag = false;
 
@@ -1454,23 +1459,12 @@ void Integrator::corrector_taylor_hood()
       continue;
     }
 
-    auto eType = msh.fs[1].eType;
     int eNoN = msh.fs[0].eNoN;
     int eNoNq = msh.fs[1].eNoN;
 
-    Array<double> xl(nsd,eNoN), xql(nsd,eNoNq), Nqx(nsd,eNoNq);
-    Vector<double> pl(eNoNq), Nq(eNoNq);
-
-    Vector<double> xp(nsd), xi0(nsd), xi(nsd);
+    Array<double> xql(nsd,eNoNq), Nqx(nsd,eNoNq);
+    Vector<double> pl(eNoNq);
     Array<double> ksix(nsd,nsd);
-
-    for (int g = 0; g < msh.fs[1].nG; g++) {
-      for (int i = 0; i < nsd; i++) {
-        xi0(i) = xi0(i) + msh.fs[1].xi(i,g);
-      }
-    }
-
-    xi0 = xi0 / static_cast<double>(msh.fs[1].nG);
 
     for (int e = 0; e < msh.nEl; e++) {
       cDmn = all_fun::domain(com_mod, msh, cEq, e);       // setting global cDmn
@@ -1480,18 +1474,11 @@ void Integrator::corrector_taylor_hood()
         continue;
       }
 
-      for (int a = 0; a < eNoN; a++) {
-        int Ac = msh.IEN(a,e);
-        for (int i = 0; i < nsd; i++) {
-          xl(i,a) = com_mod.x(i,Ac);
-        }
-      }
-
       for (int a = 0; a < eNoNq; a++) {
         int Ac = msh.IEN(a,e);
         pl(a) = Yn(s+nsd,Ac);
         for (int i = 0; i < nsd; i++) {
-          xql(i,a) = xl(i,a);
+          xql(i,a) = com_mod.x(i,Ac);
         }
       }
 
@@ -1513,15 +1500,9 @@ void Integrator::corrector_taylor_hood()
 
       for (int a = eNoNq; a < eNoN; a++) {
         int Ac = msh.IEN(a,e);
-        for (int i = 0; i < nsd; i++) {
-          xp(i) = xl(i,a);
-        }
-        xi = xi0;
-        nn::get_nnx(nsd, eType, eNoNq, xql, msh.fs[1].xib, msh.fs[1].Nb, xp, xi, Nq, Nqx);
-
         double p = 0.0;
         for (int b = 0; b < eNoNq; b++) {
-          p = p + pl(b)*Nq(b);
+          p += pl(b) * msh.pressure_node_weights(b,a);
         }
 
         sF(Ac) = sF(Ac) + p*eVol;
