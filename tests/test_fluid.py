@@ -151,7 +151,16 @@ def test_quadratic_tet10(n_proc):
     test_folder = "quadratic_tet10"
     t_max = 3
     fields = ["Velocity", "Pressure", "Vorticity", "Divergence"]
-    run_with_reference(base_folder, test_folder, fields, n_proc, t_max) 
+    run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
+
+def test_quadratic_tet10_weak_dirichlet(n_proc):
+    """quadratic_tet10 with the no-slip condition on the curved wall applied
+    weakly: the shape functions of the parent elements are evaluated at the
+    Gauss points of the curved wall faces, with the outward normal there."""
+    test_folder = "quadratic_tet10_weak_dirichlet"
+    t_max = 3
+    fields = ["Velocity", "Pressure", "Vorticity", "Divergence"]
+    run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
 
 
 @pytest.fixture

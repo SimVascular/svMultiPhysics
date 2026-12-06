@@ -1337,7 +1337,7 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
   Vector<int> ptr(eNoN); 
   Array<double> xl(nsd,eNoN), yl(tDof,eNoN), lR(dof,eNoN);
   Array3<double> lK(dof*dof,eNoN,eNoN);
-  Array<double> xbl(nsd,eNoNb), ubl(nsd,eNoNb);
+  Array<double> ubl(nsd,eNoNb);
 
   // Loop over all the elements of the face and construct residual and
   // tangent matrices
@@ -1392,25 +1392,16 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
       int Ac = lFa.IEN(a,e);
 
       for (int i = 0; i < nsd; i++) {
-        xbl(i,a) = com_mod.x(i,Ac);
         ubl(i,a) = ubg(i,Ac);
-
-        if (com_mod.mvMsh) {
-          // xbl(i,a) = xbl(i,a) + Dg(i+nsd,Ac);
-          xbl(i,a) = xbl(i,a) + Dg(i+nsd+1,Ac);
-        }
       }
     }
 
-    // Initialize parameteric coordinate for Newton's iterations.
-    // Newton method is used to compute derivatives on the face using
-    // mesh-based shape functions as an inverse problem.
+    // Reference coordinates of the Gauss points in the parent element, where
+    // the velocity and pressure shape functions and their derivatives are
+    // evaluated. They are exact on curved faces and do not depend on the
+    // position of the element in the mesh or on the mesh motion.
     //
-    Vector<double> xi0(nsd);
-    for (int g = 0; g < fs[0].nG; g++) {
-      xi0 = xi0 + fs[0].xi.col(g);
-    }
-    xi0 = xi0 / static_cast<double>(fs[0].nG);
+    const auto xi_g = nn::get_parent_xi(com_mod, lFa, e);
 
     // Gauss integration 1
     //
@@ -1421,17 +1412,16 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
       nV = nV / Jac;
       double w = lFa.w(g) * Jac;
 
-      Vector<double> ub(nsd), xp(nsd);
+      Vector<double> ub(nsd);
       for (int a = 0; a < eNoNb; a++) {
-        xp = xp + xbl.col(a)*lFa.N(a,g);
         ub = ub + ubl.col(a)*lFa.N(a,g);
       }
 
-      // Compute Nw and Nwxi of the mesh at the face integration
-      // point using Newton method. Then calculate Nwx.
+      // Compute Nw and Nwxi of the mesh at the face integration point. Then
+      // calculate Nwx.
       //
-      auto xi = xi0;
-      nn::get_nnx(nsd, fs[0].eType, fs[0].eNoN, xwl, fs[0].xib, fs[0].Nb, xp, xi, Nw, Nwxi);
+      auto xi = xi_g.col(g);
+      nn::get_gnn(nsd, fs[0].eType, fs[0].eNoN, xi, Nw, Nwxi);
 
       if (g==0 || !fs[0].lShpF) {
         Array<double> Ks(nsd,nsd);
