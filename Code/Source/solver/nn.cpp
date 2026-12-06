@@ -723,9 +723,9 @@ void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Arr
 /// so they interpolate the coordinates exactly from their values at the face
 /// nodes, which 'get_nodal_xi' gives. The result is a property of the element
 /// type and of which face it is: it is exact on curved and distorted elements
-/// and does not depend on where the element sits in the mesh, unlike the
-/// inverse map of the physical position of the Gauss point that 'get_nnx'
-/// computes with Newton's method.
+/// and does not depend on where the element sits in the mesh, unlike an
+/// inverse map of the physical position of the Gauss point with Newton's
+/// method ('get_xi').
 //
 Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e)
 {
@@ -761,57 +761,6 @@ Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const in
   }
 
   return xi;
-}
-
-void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
-    const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
-    Vector<double>& N, Array<double>& Nx)
-{
-  #define n_debug_get_nnx 
-  #ifdef debug_get_nnx 
-  DebugMsg dmsg(__func__, com_mod.cm.idcm());
-  dmsg.banner();
-  dmsg << "eType: " << eType;
-  dmsg << "eNoN: " << eNoN;
-  dmsg << "xl: " << xl;
-  dmsg << "xib: " << xib;
-  dmsg << "Nb: " << Nb;
-  dmsg << "xp: " << xp;
-  #endif
-
-  bool l1;
-  get_xi(nsd, eType, eNoN, xl, xp, xi, l1); 
-
-  // Check if parameteric coordinate is within bounds
-  int j = 0;
-
-  for (int i = 0; i < nsd; i++) { 
-    if (xi(i) >= xib(0,i) && xi(i) <= xib(1,i)) {
-      j = j + 1;
-    }
-  }
-
-  bool l2 = (j == nsd);
-
-  get_gnn(nsd, eType, eNoN, xi, N, Nx);
-
-  // Check if shape functions are within bounds and sum to unity
-  j = 0;
-  double rt = 0.0;
-
-  for (int i = 0; i < eNoN; i++) {
-    rt = rt + N(i);
-    if (N(i) > Nb(0,i) && N(i) < Nb(1,i)) {
-      j = j + 1;
-    }
-  }
-
-  bool l3 = (j == eNoN);
-  bool l4 = (rt >= 0.9999) && (rt <= 1.0001);
-
-  l1 = (l1 && l2 && l3 && l4);
-
-  svmp::throw_if<fe::InvalidArgumentException>(!l1, "Error in computing shape functions");
 }
 
 /// @brief Inverse maps {xp} to {$\xi$} in an element with coordinates {xl} using Newton's method

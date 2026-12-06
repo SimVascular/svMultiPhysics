@@ -24,7 +24,7 @@ meshes do. The case covers two computations on the curved wall faces:
   to locate those points by inverse-mapping their physical coordinates with
   Newton's method, whose tolerance is relative to the coordinates. On this mesh
   the iteration stops just outside the face at 12 of the 1981 Gauss points of
-  the wall, and the shape function bounds check in `get_nnx` aborted the run
+  the wall, and the shape function bounds check that followed aborted the run
   before the first iteration. The points are now computed from the reference
   coordinates of the face nodes, which is exact.
 - `nn::gnnb` orients the normal of a face by comparing it with the vector from

@@ -12,7 +12,7 @@ curved elements:
   coordinates with Newton's method, whose tolerance is relative to the
   coordinates. On this mesh the iteration stops just outside the curved face
   at 24 of the 168 Gauss points of `endo`, and the shape function bounds check
-  in `get_nnx` aborted the run before the first iteration. The points are now
+  that followed aborted the run before the first iteration. The points are now
   computed from the reference coordinates of the face nodes, which is exact.
 - The stress post-processing. `post::tensor_post` computes the stress-type
   outputs at the corner nodes and interpolates them to the mid-edge nodes, so

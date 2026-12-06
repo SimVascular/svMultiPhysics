@@ -32,10 +32,6 @@ namespace nn {
 
   Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e);
 
-  void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
-      const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
-      Vector<double>& N, Array<double>& Nx);
-
   void get_xi(const int nsd, consts::ElementType eType, const int eNoN, const Array<double>& xl, const Vector<double>& xp, 
     Vector<double>& xi, bool& flag);
 
