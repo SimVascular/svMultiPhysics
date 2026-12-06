@@ -30,6 +30,8 @@ namespace nn {
 
   void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Array<double>& xi);
 
+  Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e);
+
   void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
       const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
       Vector<double>& N, Array<double>& Nx);

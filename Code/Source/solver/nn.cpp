@@ -710,6 +710,59 @@ void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Arr
   }
 }
 
+/// @brief Reference coordinates, in the parent element, of the Gauss points of
+/// a face element.
+///
+/// Column 'g' of the returned (nsd x lFa.nG) array holds the reference
+/// coordinates of Gauss point 'g' of face element 'e' within its parent
+/// element, in the same node ordering and the same reference coordinates
+/// 'get_gnn' uses for the parent element type.
+///
+/// A face of a reference element is flat, so the reference coordinates are a
+/// linear function on it. The face shape functions reproduce linear functions,
+/// so they interpolate the coordinates exactly from their values at the face
+/// nodes, which 'get_nodal_xi' gives. The result is a property of the element
+/// type and of which face it is: it is exact on curved and distorted elements
+/// and does not depend on where the element sits in the mesh, unlike the
+/// inverse map of the physical position of the Gauss point that 'get_nnx'
+/// computes with Newton's method.
+//
+Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e)
+{
+  const int nsd = com_mod.nsd;
+  const auto& msh = com_mod.msh[lFa.iM];
+  const int eNoN = msh.eNoN;
+  const int Ec = lFa.gE(e);
+
+  Array<double> xiN(nsd, eNoN);
+  get_nodal_xi(nsd, msh.eType, eNoN, xiN);
+
+  Array<double> xi(nsd, lFa.nG);
+
+  for (int a = 0; a < lFa.eNoN; a++) {
+    // Find the node of the parent element that is face node 'a'
+    const int Ac = lFa.IEN(a,e);
+    int b = 0;
+    while (b < eNoN && msh.IEN(b,Ec) != Ac) {
+      b++;
+    }
+
+    if (b == eNoN) {
+      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::nn] ERROR: The '" + lFa.name + "' face node " +
+              std::to_string(Ac) + " could not be matched to a node of its parent element in the '" +
+              msh.name + "' volume mesh.");
+    }
+
+    for (int g = 0; g < lFa.nG; g++) {
+      for (int i = 0; i < nsd; i++) {
+        xi(i,g) += lFa.N(a,g) * xiN(i,b);
+      }
+    }
+  }
+
+  return xi;
+}
+
 void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
     const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
     Vector<double>& N, Array<double>& Nx)
