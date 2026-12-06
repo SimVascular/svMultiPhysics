@@ -1193,7 +1193,41 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     v(i) = lX(i, a) - lX(i, b);
   }
 
-  const double outward_sign = (utils::cross(xXi) * v < 0.0) ? -1.0 : 1.0;
+  // On a straight-sided face the normal is the same at every Gauss point and
+  // v points out of the face. On a curved face the normal turns across the
+  // face, and on a thin element it can turn so far that it points into the
+  // element while its product with v is still positive. The normal of the
+  // straight face through the corners, oriented with v, does not turn, so
+  // the normal at the Gauss point is compared with it instead of with v.
+  //
+  Vector<double> outward(v);
+
+  if (insd > 0) {
+    // The corners come first in the face node ordering. The tangents of the
+    // straight face are the edges from the first corner, or the diagonals of
+    // a quadrilateral.
+    const bool quadrilateral = (lFa.eType == ElementType::QUD4) ||
+        (lFa.eType == ElementType::QUD8) || (lFa.eType == ElementType::QUD9);
+    Array<double> corner_tangents(nsd, insd);
+
+    for (int i = 0; i < nsd; i++) {
+      if (quadrilateral) {
+        corner_tangents(i,0) = lX(i, ptr(2)) - lX(i, ptr(0));
+        corner_tangents(i,1) = lX(i, ptr(3)) - lX(i, ptr(1));
+      } else {
+        for (int k = 0; k < insd; k++) {
+          corner_tangents(i,k) = lX(i, ptr(k+1)) - lX(i, ptr(0));
+        }
+      }
+    }
+
+    outward = utils::cross(corner_tangents);
+    if (outward * v < 0.0) {
+      outward = -outward;
+    }
+  }
+
+  const double outward_sign = (utils::cross(xXi) * outward < 0.0) ? -1.0 : 1.0;
 
   return {xXi, outward_sign};
 }
