@@ -149,6 +149,7 @@ ci_resolve_svzerodsolver() {
 ci_build_svzerodsolver() {
   local jobs="$1"
   local ref="${2:-}"
+  local source_commit
   local cmake_args=()
   if [ "${SVMP_OPTIMIZED_CI:-false}" = true ]; then
     cmake_args+=(-DCMAKE_BUILD_TYPE=Release)
@@ -156,8 +157,10 @@ ci_build_svzerodsolver() {
 
   git clone https://github.com/SimVascular/svZeroDSolver.git
   if [ -n "$ref" ]; then
-    git -C svZeroDSolver checkout --detach "$ref"
+    git -C svZeroDSolver checkout --detach "$ref" || return 1
   fi
+  source_commit=$(git -C svZeroDSolver rev-parse HEAD) || return 1
+  printf 'svZeroDSolver source commit: %s\n' "$source_commit"
   mkdir svZeroDSolver/build
   (
     cd svZeroDSolver/build
