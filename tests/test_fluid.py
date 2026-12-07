@@ -59,6 +59,30 @@ def test_pipe_RCR_3d_petsc(n_proc):
     t_max = 2
     run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
 
+@skip_if_no_petsc
+def test_pipe_RCR_3d_petsc_ls_settings(n_proc, tmp_path, capfd):
+    # PETSc takes the tolerances and the Krylov space dimension from <LS>, and
+    # the options in <Configuration_file> take precedence over them.
+    case = tmp_path / "petsc settings"
+    shutil.copytree(Path(__file__).parent / "cases/fluid/pipe_RCR_3d_petsc", case,
+                    ignore=shutil.ignore_patterns("*-procs", "histor.dat"))
+    tree = ET.parse(case / "solver.xml")
+    ls = tree.find(".//LS")
+    ET.SubElement(ls, "Absolute_tolerance").text = "1e-9"
+    ET.SubElement(ls, "Krylov_space_dimension").text = "40"
+    ET.SubElement(ls.find("Linear_algebra"), "Configuration_file").text = "petsc options.txt"
+    tree.write(case / "solver.xml")
+    (case / "petsc options.txt").write_text("-ksp_view\n-ksp_max_it 80\n")
+    run_by_name(str(case), "solver.xml", 2, n_proc)
+    out = capfd.readouterr().out
+    assert "use linear solver config. from file petsc options.txt" in out
+    # -ksp_view indents the outer KSP by two spaces and inner KSPs by more.
+    tolerances = re.findall(r"^  tolerances: +relative=([^,]+), absolute=([^,]+),", out, re.M)
+    assert tolerances
+    assert {(float(rel), float(abs_)) for rel, abs_ in tolerances} == {(1e-12, 1e-9)}
+    assert set(re.findall(r"^    restart=(\d+)", out, re.M)) == {"40"}
+    assert set(re.findall(r"^  maximum iterations=(\d+)", out, re.M)) == {"80"}
+
 @skip_if_no_trilinos
 def test_pipe_RCR_3d_trilinos_ilut(n_proc):
     test_folder = "pipe_RCR_3d_trilinos_ilut"
