@@ -710,6 +710,71 @@ void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Arr
   }
 }
 
+namespace {
+
+/// @brief The indices in the parent element of its nodes, listed with the nodes
+/// of a face element first, in the order of the face element, and the other
+/// nodes after.
+///
+/// @param[in] com_mod The common module.
+/// @param[in] lFa The boundary face.
+/// @param[in] e The face-local index of the face element.
+/// @param[in] eNoNb The number of nodes of the face element.
+Vector<int> parent_node_order(const ComMod& com_mod, const faceType& lFa, const int e, const int eNoNb)
+{
+  const auto& msh = com_mod.msh[lFa.iM];
+  const int eNoN = msh.eNoN;
+  const int Ec = lFa.gE(e);
+
+  Vector<int> ptr(eNoN);
+  std::vector<bool> setIt(eNoN);
+
+  // Creating a ptr list that contains pointer to the nodes of elements
+  // that are at the face at the beginning of the list and the rest at
+  // the end
+  //
+  std::fill(setIt.begin(), setIt.end(), true);
+
+  for (int a = 0; a < eNoNb; a++) {
+    int Ac = lFa.IEN(a,e);
+    int b = 0;
+    bool found_node = false;
+
+    for (int ib = 0; ib < eNoN; ib++) {
+      b = ib;
+      if (setIt[ib]) {
+        int Bc = msh.IEN(ib,Ec);
+        if (Bc == Ac) {
+          found_node = true;
+          break;
+        }
+      }
+    }
+
+    if (!found_node) {
+      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::nn] ERROR: The '" + lFa.name + "' face node " +
+              std::to_string(Ac) + " could not be matched to a node in the '" +
+              msh.name + "' volume mesh.");
+    }
+
+    ptr(a) = b;
+    setIt[b] = false;
+  }
+
+  int a = eNoNb;
+
+  for (int b = 0; b < eNoN; b++) {
+    if (setIt[b]) {
+      ptr(a) = b;
+      a = a + 1;
+    }
+  }
+
+  return ptr;
+}
+
+} // namespace
+
 /// @brief Reference coordinates, in the parent element, of the Gauss points of
 /// a face element.
 ///
@@ -729,31 +794,19 @@ Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const in
 {
   const int nsd = com_mod.nsd;
   const auto& msh = com_mod.msh[lFa.iM];
-  const int eNoN = msh.eNoN;
-  const int Ec = lFa.gE(e);
 
-  Array<double> xiN(nsd, eNoN);
-  get_nodal_xi(nsd, msh.eType, eNoN, xiN);
+  Array<double> xiN(nsd, msh.eNoN);
+  get_nodal_xi(nsd, msh.eType, msh.eNoN, xiN);
+
+  // Face node 'a' is node ptr(a) of the parent element
+  const auto ptr = parent_node_order(com_mod, lFa, e, lFa.eNoN);
 
   Array<double> xi(nsd, lFa.nG);
 
-  for (int a = 0; a < lFa.eNoN; a++) {
-    // Find the node of the parent element that is face node 'a'
-    const int Ac = lFa.IEN(a,e);
-    int b = 0;
-    while (b < eNoN && msh.IEN(b,Ec) != Ac) {
-      b++;
-    }
-
-    if (b == eNoN) {
-      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::nn] ERROR: The '" + lFa.name + "' face node " +
-              std::to_string(Ac) + " could not be matched to a node of its parent element in the '" +
-              msh.name + "' volume mesh.");
-    }
-
-    for (int g = 0; g < lFa.nG; g++) {
+  for (int g = 0; g < lFa.nG; g++) {
+    for (int a = 0; a < lFa.eNoN; a++) {
       for (int i = 0; i < nsd; i++) {
-        xi(i,g) += lFa.N(a,g) * xiN(i,b);
+        xi(i,g) += lFa.N(a,g) * xiN(i,ptr(a));
       }
     }
   }
@@ -976,49 +1029,7 @@ void get_mesh_element_nodes(const ComMod &com_mod, const faceType &lFa,
   int eNoN = msh.eNoN;
 
   lX.resize(nsd,eNoN);
-  ptr.resize(eNoN);
-  std::vector<bool> setIt(eNoN);
-
-  // Creating a ptr list that contains pointer to the nodes of elements
-  // that are at the face at the beginning of the list and the rest at
-  // the end
-  //
-  std::fill(setIt.begin(), setIt.end(), true);
-
-  for (int a = 0; a < eNoNb; a++) {
-    int Ac = lFa.IEN(a,e);
-    int b = 0;
-    bool found_node = false;
-
-    for (int ib = 0; ib < eNoN; ib++) {
-      b = ib;
-      if (setIt[ib]) {
-        int Bc = msh.IEN(ib,Ec);
-        if (Bc == Ac) {
-          found_node = true;
-          break;
-        }
-      }
-    }
-
-    if (!found_node) {
-      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::gnnb] ERROR: The '" + lFa.name + "' face node " +
-              std::to_string(Ac) + " could not be matched to a node in the '" +
-              msh.name + "' volume mesh.");
-    }
-
-    ptr(a) = b;
-    setIt[b] = false;
-  }
-
-  int a = eNoNb;
-
-  for (int b = 0; b < eNoN; b++) {
-    if (setIt[b]) {
-      ptr(a) = b;
-      a = a + 1;
-    }
-  }
+  ptr = parent_node_order(com_mod, lFa, e, eNoNb);
 
   // Correcting the geometry if mesh is moving or if we want the 
   // area-weighted normal in a different configuration
