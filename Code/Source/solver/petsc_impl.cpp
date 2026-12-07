@@ -46,7 +46,7 @@ void petsc_initialize(const PetscInt nNo, const PetscInt mynNo, const PetscInt n
     if (std::filesystem::exists(in_file, error)) {
         PetscInitialize(NULL, NULL, in_file, NULL);
         PetscPrintf(MPI_COMM_WORLD, " <PETSC_INITIALIZE>: "
-                "use linear solver config. from file.\n");
+                "use linear solver config. from file %s.\n", in_file);
     }
     else {
         PetscInitialize(NULL, NULL, NULL, NULL);
@@ -177,7 +177,9 @@ void petsc_create_linearsolver(const consts::SolverType lsType, const consts::Pr
             break;
         case SolverType::lSolver_GMRES:
             KSPSetType(psol[cEq].ksp, KSPGMRES);
-//            KSPGMRESSetRestart(psol[cEq].ksp, *kSpace);
+            if (kSpace > 0) {
+                KSPGMRESSetRestart(psol[cEq].ksp, kSpace);
+            }
             break;
         case SolverType::lSolver_BICGS:
             KSPSetType(psol[cEq].ksp, KSPBCGS);
@@ -1118,12 +1120,13 @@ PetscLinearAlgebra::PetscImpl::coupled_neumann_dofs(const ComMod& com_mod) const
 //
 void PetscLinearAlgebra::PetscImpl::initialize(ComMod& com_mod, eqType& equation)
 {
+  // PETSc is initialized once, with the options file of the first equation that uses it.
   if (!pesc_initialized) {
     petsc_destroy_all(com_mod.nEq);
 
     petsc_initialize(com_mod.lhs.nNo, com_mod.lhs.mynNo, com_mod.lhs.nnz, com_mod.nEq, 
         com_mod.ltg.data(), com_mod.lhs.map.data(), com_mod.lhs.rowPtr.data(), 
-        com_mod.lhs.colPtr.data(), com_mod.eq[0].ls.config.data());
+        com_mod.lhs.colPtr.data(), equation.ls.config.data());
 
     pesc_initialized = true;
   }
