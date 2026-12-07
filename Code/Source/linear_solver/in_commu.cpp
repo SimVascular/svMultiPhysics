@@ -21,57 +21,8 @@ namespace fsi_linear_solver {
 
 void fsils_commus(const FSILS_lhsType& lhs, Vector<double>& R)
 {
-  if (lhs.commu.nTasks == 1) {
-    return;
-  }
-
-  int nReq = lhs.nReq;
-  if (lhs.cS.size() == 0) {
-    return;
-  }
-
-  int nmax = std::max_element(lhs.cS.begin(), lhs.cS.end(), 
-    [](const FSILS_cSType& a, const FSILS_cSType& b){return a.n < b.n;})->n; 
-
-  Array<double> sB(nmax,nReq); 
-  Array<double> rB(nmax,nReq); 
-  std::vector<MPI_Request> rReq(nReq); 
-  std::vector<MPI_Request> sReq(nReq);
-
-  for (int i = 0; i < nReq; i++) {
-    for (int j = 0; j < lhs.cS[i].n; j++) { 
-      int k = lhs.cS[i].ptr(j);
-      sB(j,i) = R(k);
-    }
-  }
-
-  int mpi_tag = 1;
-
-  for (int i = 0; i < nReq; i++) {
-    auto rec_err = MPI_Irecv(rB.col_data(i), lhs.cS[i].n, mpreal, lhs.cS[i].iP, mpi_tag, lhs.commu.comm, &rReq[i]);
-    auto send_err = MPI_Isend(sB.col_data(i), lhs.cS[i].n, mpreal, lhs.cS[i].iP, mpi_tag, lhs.commu.comm, &sReq[i]);
-  }
-
-  // Wait for the MPI receive to complete.
-  //
-  for (int i = 0; i < nReq; i++) {
-    MPI_Status stat;
-    auto err = MPI_Wait(&rReq[i], &stat);
-  }
-
-  for (int i = 0; i < nReq; i++) {
-    for (int j = 0; j < lhs.cS[i].n; j++) { 
-      int k = lhs.cS[i].ptr(j);
-      R(k) = R(k) + rB(j,i);
-    }
-  }
-
-  // Wait for the MPI send to complete.
-  //
-  for (int i = 0; i < nReq; i++) {
-    MPI_Status stat;
-    auto err = MPI_Wait(&sReq[i], &stat);
-  }
+  Array<double> R_view(1, R.size(), R.data());
+  fsils_commuv(lhs, 1, R_view);
 }
 
 /// @brief This a both way communication with three main part:
@@ -125,13 +76,51 @@ void fsils_commuv(const FSILS_lhsType& lhs, int dof, Array<double>& R)
     auto err = MPI_Wait(&rReq[i], &stat);
   }
 
-  for (int i = 0; i < nReq; i++) {
-    for (int j = 0; j < lhs.cS[i].n; j++) { 
-      int k = lhs.cS[i].ptr(j);
-      for (int l = 0; l < dof; l++) { 
-        R(l,k) = R(l,k) + rB(l,j,i);
+  // Every process adds the copies of a shared node in process order, starting
+  // from -0.0 (-0.0 + x == x), so all copies get the same bits. lhs.cS is
+  // ordered by process.
+  int nLower = 0;
+  while (nLower < nReq && lhs.cS[nLower].iP < lhs.commu.tF) {
+    nLower++;
+  }
+
+  auto add_received = [&](const int i) {
+    for (int j = 0; j < lhs.cS[i].n; j++) {
+      for (int l = 0; l < dof; l++) {
+        R(l,lhs.cS[i].ptr(j)) += rB(l,j,i);
       }
     }
+  };
+
+  std::vector<bool> local_added(lhs.nNo);
+
+  for (int i = 0; i < nReq; i++) {
+    for (int j = 0; j < lhs.cS[i].n; j++) {
+      for (int l = 0; l < dof; l++) {
+        R(l,lhs.cS[i].ptr(j)) = -0.0;
+      }
+    }
+  }
+
+  for (int i = 0; i < nLower; i++) {
+    add_received(i);
+  }
+
+  // sB holds the local copies.
+  for (int i = 0; i < nReq; i++) {
+    for (int j = 0; j < lhs.cS[i].n; j++) {
+      int k = lhs.cS[i].ptr(j);
+      if (!local_added[k]) {
+        local_added[k] = true;
+        for (int l = 0; l < dof; l++) {
+          R(l,k) += sB(l,j,i);
+        }
+      }
+    }
+  }
+
+  for (int i = nLower; i < nReq; i++) {
+    add_received(i);
   }
 
   // Wait for the MPI send to complete.
