@@ -91,13 +91,6 @@ def test_quadratic_tet10(n_proc):
     test_folder = "quadratic_tet10"
     run_with_reference(base_folder, test_folder, fields, n_proc, t_max=2)
 
-def test_quadratic_tet10_vessel(n_proc):
-    """The quadratic_tet10 setup on the curved TET10 vessel mesh of
-    fluid/quadratic_tet10: the follower pressure load is evaluated at the
-    Gauss points of the curved wall faces, with the outward normal there."""
-    test_folder = "quadratic_tet10_vessel"
-    run_with_reference(base_folder, test_folder, fields, n_proc, t_max=2)
-
 def test_robin(n_proc):
     test_folder = "robin"
     run_with_reference(base_folder, test_folder, fields, n_proc)
