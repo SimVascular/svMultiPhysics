@@ -60,9 +60,7 @@ void alloc_fs(fsType& fs, const int nsd, const int insd)
 
   fs.w.resize(nG); 
   fs.xi.resize(insd,nG); 
-  fs.xib.resize(2,nsd); 
   fs.N.resize(eNoN,nG); 
-  fs.Nb.resize(2,eNoN); 
   fs.Nx.resize(insd,eNoN,nG);
 
   int ind2 = std::max(3*(insd-1), 1);
@@ -95,8 +93,6 @@ void get_thood_fs(ComMod& com_mod, std::array<fsType,2>& fs, const mshType& lM, 
       fs[i].xi  = lM.fs[0].xi;
       fs[i].N   = lM.fs[0].N;
       fs[i].Nx  = lM.fs[0].Nx;
-      fs[i].xib = lM.fs[0].xib;
-      fs[i].Nb  = lM.fs[0].Nb;
 
       // [NOTE] Not sure what this is all about. 
       /*
@@ -120,8 +116,6 @@ void get_thood_fs(ComMod& com_mod, std::array<fsType,2>& fs, const mshType& lM, 
       fs[0].xi = lM.fs[0].xi;
       fs[0].N = lM.fs[0].N;
       fs[0].Nx = lM.fs[0].Nx;
-      fs[0].xib = lM.fs[0].xib;
-      fs[0].Nb = lM.fs[0].Nb;
 
       if (fs[0].Nxx.size() != 0) {
         fs[0].Nxx = lM.fs[0].Nxx;
@@ -140,7 +134,6 @@ void get_thood_fs(ComMod& com_mod, std::array<fsType,2>& fs, const mshType& lM, 
       for (int g = 0; g < fs[1].nG; g++) {
         nn::get_gnn(nsd, fs[1].eType, fs[1].eNoN, g, fs[1].xi, fs[1].N, fs[1].Nx);
       }
-      nn::get_nn_bnds(nsd, fs[1].eType, fs[1].eNoN, fs[1].xib, fs[1].Nb);
       populate_reference_hessians(fs[1], nsd);
 
     } else if (iOpt == 2) {
@@ -155,8 +148,6 @@ void get_thood_fs(ComMod& com_mod, std::array<fsType,2>& fs, const mshType& lM, 
       fs[1].xi  = lM.fs[1].xi;
       fs[1].N   = lM.fs[1].N;
       fs[1].Nx  = lM.fs[1].Nx;
-      fs[1].xib = lM.fs[1].xib;
-      fs[1].Nb  = lM.fs[1].Nb;
 
       fs[0].nG = lM.fs[1].nG;
       fs[0].eType = lM.fs[0].eType;
@@ -171,7 +162,6 @@ void get_thood_fs(ComMod& com_mod, std::array<fsType,2>& fs, const mshType& lM, 
       for (int g = 0; g < fs[0].nG; g++) {
         nn::get_gnn(nsd, fs[0].eType, fs[0].eNoN, g, fs[0].xi, fs[0].N, fs[0].Nx);
       }
-      nn::get_nn_bnds(nsd, fs[0].eType, fs[0].eNoN, fs[0].xib, fs[0].Nb);
       populate_reference_hessians(fs[0], nsd);
     }
   }
@@ -193,8 +183,6 @@ void init_fs(fsType& fs,  const int nsd, const int insd)
   for (int g = 0; g < fs.nG; g++) {
     nn::get_gnn(insd, fs.eType, fs.eNoN, g, fs.xi, fs.N, fs.Nx);
   }
-
-  nn::get_nn_bnds(nsd, fs.eType, fs.eNoN, fs.xib, fs.Nb);
 }
 
 
@@ -235,7 +223,6 @@ void init_fs_face(const ComMod& com_mod, mshType& lM, faceType& lFa)
      lFa.fs[0].xi  = lFa.xi;
      lFa.fs[0].N   = lFa.N;
      lFa.fs[0].Nx  = lFa.Nx;
-     nn::get_nn_bnds(nsd, lFa.fs[0].eType, lFa.fs[0].eNoN, lFa.fs[0].xib, lFa.fs[0].Nb);
   }
 
   // Sets Taylor-Hood basis if invoked by user (fluid, ustruct, FSI)
@@ -253,8 +240,6 @@ void init_fs_face(const ComMod& com_mod, mshType& lM, faceType& lFa)
      for (int g = 0; g < lFa.fs[1].nG; g++) {
         nn::get_gnn(insd, lFa.fs[1].eType, lFa.fs[1].eNoN, g, lFa.fs[1].xi, lFa.fs[1].N, lFa.fs[1].Nx);
      }
-
-     nn::get_nn_bnds(nsd, lFa.fs[1].eType, lFa.fs[1].eNoN, lFa.fs[1].xib, lFa.fs[1].Nb);
   }
 }
 
@@ -310,9 +295,7 @@ void init_fs_msh(const ComMod& com_mod, mshType& lM)
   if (lM.eType != ElementType::NRB) {
     lM.fs[0].w = lM.w;
     lM.fs[0].xi  = lM.xi;
-    lM.fs[0].xib = lM.xib;
     lM.fs[0].N   = lM.N;
-    lM.fs[0].Nb  = lM.Nb;
     lM.fs[0].Nx  = lM.Nx;
   }
   populate_reference_hessians(lM.fs[0], insd);

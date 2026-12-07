@@ -50,7 +50,6 @@ using namespace consts;
 #include "nn_elem_gip.h"
 
 // Define a map type used to set the bounds of element shape functions.
-#include "nn_elem_nn_bnds.h"
 
 namespace {
 
@@ -535,139 +534,6 @@ void get_gn_nxx(const int insd, const int ind2, consts::ElementType eType, const
   }
 
   evaluate_basis_hessians(insd, ind2, eType, eNoN, gaus_pt, xi, Nxx);
-}
-
-/// @brief Sets bounds on Gauss integration points in parametric space and
-/// bounds on shape functions.
-///
-/// Reproduces the Fortran 'GETNNBNDS' subroutine.
-//
-void get_nn_bnds(const int nsd, consts::ElementType eType, const int eNoN, Array<double>& xib, Array<double>& Nb)
-{
-  using namespace consts;
-
-  for (int i = 0; i < nsd; i++) {
-    xib(0,i) = -1.0; 
-    xib(1,i) = 1.0; 
-  }
-
-  for (int i = 0; i < eNoN; i++) {
-    Nb(0,i) = 0.0; 
-    Nb(1,i) = 1.0; 
-  }
-
-  switch (eType) {
-
-    case ElementType::HEX20:
-      for (int i = 0; i < 20; i++) {
-        Nb(0,i) = -0.125;
-      }
-    break;
-
-    case ElementType::HEX27:
-      for (int i = 0; i < 20; i++) {
-        Nb(0,i) = -0.125;
-      }
-      Nb(0,26) = 0.0;
-    break;
-
-    case ElementType::LIN2:
-      Nb(0,0) = -0.125;
-      Nb(0,1) = -0.125;
-      Nb(0,2) = 0.0;
-    break;
-
-    case ElementType::QUD8:
-      for (int i = 0; i < 8; i++) {
-        Nb(0,i) = -0.125;
-      }
-    break;
-
-    case ElementType::QUD9:
-      for (int i = 0; i < 8; i++) {
-        Nb(0,i) = -0.125;
-      }
-      Nb(0,8) = 0.0;
-    break;
-
-    case ElementType::TET4:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-    break;
-
-    case ElementType::TET10:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-
-      for (int i = 0; i < 4; i++) {
-        Nb(0,i) = -0.125;
-      }
-      for (int i = 4; i < 10; i++) {
-        Nb(1,i) = 4.0;
-      }
-    break;
-
-    case ElementType::TRI3:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-    break;
-
-    case ElementType::TRI6:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-
-      for (int i = 0; i < 3; i++) {
-        Nb(0,i) = -0.125;
-      }
-
-      for (int i = 3; i < 6; i++) {
-        Nb(1,i) = 4.0;
-      }
-    break;
-
-    case ElementType::WDG:
-      xib(0,0) = 0.0;
-      xib(0,1) = 0.0;
-    break;
-
-    default:
-    break;
-  }
-
-  // Add a small tolerance around the bounds
-  double tol = 1.0E-4;
-  for (int i = 0; i < nsd; i++) {
-    xib(0,i) -= tol; 
-    xib(1,i) += tol; 
-  }
-
-  for (int i = 0; i < eNoN; i++) {
-    Nb(0,i) -= tol; 
-    Nb(1,i) += tol; 
-  }
-}
-
-/// @brief Sets bounds on Gauss integration points in parametric space and
-/// bounds on shape functions.
-///
-/// Modifies:
-///   mesh % xib(2,nsd) - Bounds on Gauss integration points in parametric space
-///   mesh % Nb(2,mesh % eNoN) - Bounds on shape functions
-/// 
-///
-/// Replicates Fortran SUBROUTINE GETNNBNDS.
-//
-void get_nn_bnds(const ComMod& com_mod, mshType& mesh)
-{
-  int nsd = com_mod.nsd;
-  auto eType = mesh.eType;
-  int eNoN = mesh.eNoN;
-
-  get_nn_bnds(nsd, eType, eNoN, mesh.xib, mesh.Nb);
 }
 
 /// @brief Reference coordinates of the nodes of a parent element.
@@ -1547,8 +1413,6 @@ void gn_nxx(const int l, const int eNoN, const int nsd, const int insd, Array<do
 ///   mesh % xi(insd,mesh % nG) - Gauss integration points in parametric space
 ///   mesh % N(mesh % eNoN,mesh % nG) - Parent shape function
 ///   mesh % Nx(insd, mesh % eNoN, mesh % nG) - Parent shape functions gradient
-///   mesh % xib(2,nsd) - Bounds on Gauss integration points in parametric space
-///   mesh % Nb(2,mesh % eNoN) - Bounds on shape functions
 //
 void select_ele(const ComMod& com_mod, mshType& mesh)
 {
@@ -1590,11 +1454,6 @@ void select_ele(const ComMod& com_mod, mshType& mesh)
   for (int g = 0; g < mesh.nG; g++) {
     get_gnn(g, mesh);
   }
-
-  // Create bounds on Gauss integration points and shape functions.
-  mesh.xib = Array<double>(2, com_mod.nsd); 
-  mesh.Nb = Array<double>(2, mesh.eNoN); 
-  get_nn_bnds(com_mod, mesh);
 }
 
 /// @brief Set face properties for the input element type. 

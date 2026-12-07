@@ -231,14 +231,8 @@ class fsType {
     // Gauss integration points in parametric space
     Array<double> xi;
 
-    // Bounds on Gauss integration points in parametric space
-    Array<double> xib;
-
     // Parent shape function
     Array<double> N;
-
-    // Bounds on shape functions
-    Array<double> Nb;
 
     // Parent shape functions gradient
     Array3<double> Nx;
@@ -1015,17 +1009,11 @@ class mshType
     /// @brief Gauss integration points in parametric space
     Array<double> xi;
 
-    /// @brief Bounds on parameteric coordinates
-    Array<double> xib;
-
     /// @brief Position coordinates (not always, however, as they get overwritten by read_vtu_pdata())
     Array<double> x;
 
     /// @brief Parent shape function
     Array<double> N;
-
-    /// @brief Shape function bounds
-    Array<double> Nb;
 
     /// @brief Normal vector to each nodal point (for Shells)
     Array<double> nV;
