@@ -1398,8 +1398,7 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
 
     // Reference coordinates of the Gauss points in the parent element, where
     // the velocity and pressure shape functions and their derivatives are
-    // evaluated. They are exact on curved faces and do not depend on the
-    // position of the element in the mesh or on the mesh motion.
+    // evaluated.
     //
     const auto xi_g = nn::get_parent_xi(com_mod, lFa, e);
 

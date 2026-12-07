@@ -721,11 +721,9 @@ void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Arr
 /// A face of a reference element is flat, so the reference coordinates are a
 /// linear function on it. The face shape functions reproduce linear functions,
 /// so they interpolate the coordinates exactly from their values at the face
-/// nodes, which 'get_nodal_xi' gives. The result is a property of the element
-/// type and of which face it is: it is exact on curved and distorted elements
-/// and does not depend on where the element sits in the mesh, unlike an
-/// inverse map of the physical position of the Gauss point with Newton's
-/// method ('get_xi').
+/// nodes, which 'get_nodal_xi' gives. The result depends only on the element
+/// type and on which of its faces the face element is, so it is exact on
+/// curved and distorted elements anywhere in the mesh.
 //
 Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e)
 {
@@ -1131,8 +1129,8 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     }
   }
 
-  // Finding the sign of the outward normal. 'a' locates on the face and 'b'
-  // in the interior of the element. v points outward along ba
+  // 'a' is the first node of the face and 'b' the first node of the element
+  // off the face, so v points from the element through the face.
   //
   int a = ptr(0);
   int b = ptr(lFa.eNoN);
@@ -1142,19 +1140,19 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     v(i) = lX(i, a) - lX(i, b);
   }
 
-  // On a straight-sided face the normal is the same at every Gauss point and
-  // v points out of the face. On a curved face the normal turns across the
-  // face, and on a thin element it can turn so far that it points into the
-  // element while its product with v is still positive. The normal of the
-  // straight face through the corners, oriented with v, does not turn, so
-  // the normal at the Gauss point is compared with it instead of with v.
+  // The sign turns the normal at the Gauss point to the side of 'outward', the
+  // normal of the flat face through the corner nodes, which is itself turned
+  // to the side of v so that it points out of the element. 'outward' is the
+  // same at every Gauss point of the face, and the normal at a Gauss point of
+  // a curved face gets the right sign as long as it stays within 90 degrees
+  // of 'outward'.
   //
   Vector<double> outward(v);
 
   if (insd > 0) {
-    // The corners come first in the face node ordering. The tangents of the
-    // straight face are the edges from the first corner, or the diagonals of
-    // a quadrilateral.
+    // 'outward' is the cross product of two tangents of the flat face: the
+    // edges from the first corner, or the diagonals of a quadrilateral (the
+    // corners come first in the face node ordering).
     const bool quadrilateral = (lFa.eType == ElementType::QUD4) ||
         (lFa.eType == ElementType::QUD8) || (lFa.eType == ElementType::QUD9);
     Array<double> corner_tangents(nsd, insd);

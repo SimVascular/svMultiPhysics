@@ -231,8 +231,7 @@ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const
 
     // Reference coordinates of the Gauss points in the parent element, where
     // the shape functions of the parent element and their derivatives are
-    // evaluated. They are exact on curved faces and do not depend on the
-    // position of the element in the mesh.
+    // evaluated.
     const auto xi_g = nn::get_parent_xi(com_mod, lFa, e);
 
     for (int g = 0; g < lFa.nG; g++) {
