@@ -32,6 +32,7 @@ void SimulationTimings::report(const std::string& input, const std::string& outp
                                double total_seconds, const runtime_identity::Snapshot& identity,
                                MPI_Comm comm) const
 {
+  // Extra slots hold total wall time, unmeasured stepping work, and other overhead.
   constexpr std::size_t count = phase_count + 3;
   std::array<double, count> local{};
   local[0] = total_seconds;
@@ -125,22 +126,27 @@ void SimulationTimings::report(const std::string& input, const std::string& outp
 
   report << "  Main phases (share of total time):\n";
   report << "  " << std::left << std::setw(34) << "Phase"
-         << std::right << std::setw(11) << "Min/rank"
-         << std::setw(11) << "Mean/rank"
-         << std::setw(11) << "Max/rank"
-         << std::setw(15) << "Slowest rank"
-         << std::setw(12) << "Mean share" << '\n';
+         << std::right << "  " << std::setw(14) << "Min/rank"
+         << "  " << std::setw(14) << "Mean/rank"
+         << "  " << std::setw(14) << "Max/rank"
+         << "  " << std::setw(12) << "Slowest rank"
+         << "  " << std::setw(10) << "Mean share" << '\n';
+  auto seconds = [](double value) {
+    std::ostringstream field;
+    field << std::fixed << std::setprecision(3) << value << " s";
+    return field.str();
+  };
   auto row = [&](const char* label, std::size_t column, double parent_mean) {
     const auto values = stats(column);
     std::ostringstream share;
     share << std::fixed << std::setprecision(1)
           << (parent_mean > 0.0 ? 100.0 * values.mean / parent_mean : 0.0) << '%';
     report << "  " << std::left << std::setw(34) << label << std::right
-           << std::setw(9) << values.minimum << " s"
-           << std::setw(9) << values.mean << " s"
-           << std::setw(9) << values.maximum << " s"
-           << std::setw(15) << values.slowest_rank
-           << std::setw(12) << share.str() << '\n';
+           << "  " << std::setw(14) << seconds(values.minimum)
+           << "  " << std::setw(14) << seconds(values.mean)
+           << "  " << std::setw(14) << seconds(values.maximum)
+           << "  " << std::setw(12) << values.slowest_rank
+           << "  " << std::setw(10) << share.str() << '\n';
   };
   const double total_mean = stats(0).mean;
   const double stepping_mean = stats(1 + static_cast<std::size_t>(Phase::time_stepping)).mean;
