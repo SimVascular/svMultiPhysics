@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <locale.h>
 #include <set>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -299,6 +301,16 @@ void petsc_solve(PetscReal *resNorm,  PetscReal *initNorm,  PetscReal *dB,
     KSPSetUp(psol[cEq].ksp);
     KSPSolve(psol[cEq].ksp, psol[cEq].b, psol[cEq].b);
 
+    /* Only a converged solve or one that hit the iteration limit gives a usable
+       solution; after any other divergence the residual history can be empty. */
+    KSPGetConvergedReason(psol[cEq].ksp, &reason);
+    if (reason < 0 && reason != KSP_DIVERGED_ITS) {
+        PetscFree(a);
+        PetscLogStagePop();
+        throw std::runtime_error(std::string("[svMultiPhysics] ERROR: The PETSc linear solve failed with ") +
+            KSPConvergedReasons[reason] + ".");
+    }
+
     /* Rescale solution for RCS preconditioner */
     if (psol[cEq].rcs){
         VecPointwiseMult(psol[cEq].b, psol[cEq].b, psol[cEq].Dc);
@@ -320,7 +332,6 @@ void petsc_solve(PetscReal *resNorm,  PetscReal *initNorm,  PetscReal *dB,
         *resNorm   = a[na-1];
     }
     KSPGetIterationNumber(psol[cEq].ksp, numIter);
-    KSPGetConvergedReason(psol[cEq].ksp, &reason);
     *converged = reason > 0 ? true : false;
     *dB        = 10.0 * log(*resNorm / *initNorm);
     *execTime  = te - ts;
