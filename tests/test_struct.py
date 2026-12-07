@@ -85,12 +85,17 @@ def test_directionally_distributed_active_stress(n_proc):
     run_with_reference(base_folder, test_folder, fields, n_proc)
 
 def test_quadratic_tet10(n_proc):
-    """Thick-walled cylinder far from the origin with TET10 elements whose
-    mid-edge nodes lie on the curved lumen and outer surfaces: the follower
-    pressure load is evaluated at the Gauss points of the curved lumen faces,
-    and the stress-type outputs are interpolated from the corner nodes to the
-    mid-edge nodes."""
+    """Thick-walled cylinder with TET10 elements whose mid-edge nodes lie on
+    the curved lumen and outer surfaces: the stress-type outputs are
+    interpolated from the corner nodes to the mid-edge nodes."""
     test_folder = "quadratic_tet10"
+    run_with_reference(base_folder, test_folder, fields, n_proc, t_max=2)
+
+def test_quadratic_tet10_vessel(n_proc):
+    """The quadratic_tet10 setup on the curved TET10 vessel mesh of
+    fluid/quadratic_tet10: the follower pressure load is evaluated at the
+    Gauss points of the curved wall faces, with the outward normal there."""
+    test_folder = "quadratic_tet10_vessel"
     run_with_reference(base_folder, test_folder, fields, n_proc, t_max=2)
 
 def test_robin(n_proc):

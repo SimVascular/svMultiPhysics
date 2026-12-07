@@ -15,22 +15,24 @@ the mesh of that case.
 </Add_BC>
 ```
 
-The mid-edge nodes on the wall lie on the curved vessel surface, and the mesh
-lies far from the origin compared to the size of its elements, as image-based
-meshes do. The case covers two computations on the curved wall faces:
+The mid-edge nodes on the wall lie off the straight edges, on the curved vessel
+surface (by a median of 7% and up to 23% of the edge length). The mesh also lies
+far from the origin: its centroid is about 40 mean edge lengths away from it.
+The case covers two computations on the curved wall faces.
 
 - `set_bc::set_bc_dir_wl` evaluates the velocity and pressure shape functions
   of the parent element at the Gauss points of each wall face element. It used
-  to locate those points by inverse-mapping their physical coordinates with
-  Newton's method, whose tolerance is relative to the coordinates. On this mesh
-  the iteration stops just outside the face at 12 of the 1981 Gauss points of
-  the wall, and the shape function bounds check that followed aborted the run
-  before the first iteration. The points are now computed from the reference
+  to find those points by inverting the map of the parent element with Newton's
+  method, whose stopping tolerance is relative to the coordinates. On this mesh
+  the inversion failed at 12 of the 1981 Gauss points of the wall (at 11 the
+  shape functions at its result fell outside their bounds, at 1 it did not
+  converge), and the solver aborted during the first assembly with "Error in
+  computing shape functions". The points are now computed from the reference
   coordinates of the face nodes, which is exact.
-- `nn::gnnb` orients the normal of a face by comparing it with the vector from
-  an interior node of the parent element to the face. On a curved face the
-  normal turns, and at 46 of the 1981 Gauss points of the wall it turned far
-  enough to be oriented into the vessel. The weak condition then let the wall
-  slide at up to 90% of the largest velocity. The normal is now oriented by
-  the normal of the straight face through the face corners, and the wall
-  slides at less than 10% of the largest velocity.
+- `nn::gnnb` orients the normal of a face element by comparing it with the
+  vector from a node of the parent element off the face to a node on the face.
+  On a curved face the normal turns, and at 46 of the 1981 Gauss points of the
+  wall it pointed into the element. The weak condition then let the wall slide
+  at up to 90% of the largest velocity of the corrected flow. The normal is now
+  oriented by the normal of the flat triangle through the face corners, and the
+  wall slides at less than 10% of the largest velocity.
