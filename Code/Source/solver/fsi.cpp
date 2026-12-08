@@ -9,6 +9,7 @@
 #include "fluid/fluid.h"
 #include "fs.h"
 #include "lhsa.h"
+#include "mat_fun.h"
 #include "nn.h"
 #include "solid/mat_models.h"
 #include "solid/sv_struct.h"
@@ -150,18 +151,11 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
     Array<double> xwl(nsd,fs_1[0].eNoN);
     Array<double> Nwx(nsd,fs_1[0].eNoN);
     Array<double> Nwxx(l,fs_1[0].eNoN);
-    Array<double> xql(nsd,fs_1[1].eNoN);
     Array<double> Nqx(nsd,fs_1[1].eNoN);
 
     const bool prestrained = lM.prestrain.has_prestrain() && cPhys == Equation_struct;
 
     xwl = xl;
-
-    for (int i = 0; i < xql.nrows(); i++) {
-      for (int j = 0; j < fs_1[1].eNoN; j++) {
-        xql(i,j) = xl(i,j);
-      }
-    }
 
     // Gauss integration 1
     //
@@ -185,14 +179,6 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
       }
       auto fibers = mat_fun::eigen_view_mutable(fiber_values);
 
-      if (g == 0 || !fs_1[1].lShpF) {
-        auto Nx = fs_1[1].Nx.rslice(g);
-        nn::gnn(fs_1[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
-      }
-
       // Shape function gradients and the viscous response are constant
       // within linear triangles and tetrahedra.
       bool recompute_visc = (g == 0 || !fs_1[0].lShpF);
@@ -206,6 +192,13 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
 
         auto Nxx = fs_1[0].Nxx.rslice(g);
         nn::gn_nxx(l, fs_1[0].eNoN, nsd, nsd, Nx, Nxx, xwl, Nwx, Nwxx);
+      }
+
+      if (vmsStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
 
       if (prestrained) {
@@ -304,13 +297,11 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         }
       }
 
-      if (g == 0 || !fs_2[1].lShpF) {
-        auto Nx = fs_2[1].Nx.rslice(g);
-        nn::gnn(fs_2[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
+      if (vmsStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
       double w = fs_2[1].w(g) * Jac;
 
