@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "post.h"
+#include "prestrain.h"
 
 #include "ActiveStress.h"
 #include "Core/Exception.h"
@@ -75,7 +76,11 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
     Array<double> tmpV(maxNSD,msh.nNo);
 
     if (outGrp == OutputNameType::outGrp_WSS ||  outGrp == OutputNameType::outGrp_trac) {
-      bpost(simulation, msh,  tmpV, solutions, outGrp);
+      Array<double> trac(maxNSD,msh.nNo);
+      bpost(simulation, msh, tmpV, trac, solutions);
+      if (outGrp == OutputNameType::outGrp_trac) {
+        tmpV = trac;
+      }
       for (int a = 0; a < com_mod.msh[iM].nNo; a++) {
         int Ac = msh.gN(a);
         res.set_col(Ac, tmpV.col(a));
@@ -120,12 +125,14 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
   }
 }
 
-/// @brief General purpose routine for post processing outputs at the
-/// faces. Currently this calculates WSS, which is t.n - (n.t.n)n
-/// Here t is stress tensor: t = \mu (grad(u) + grad(u)^T)
+/// @brief Compute wall shear stress (WSS) and traction in one pass over the boundary faces.
+/// WSS is (n.t.n)n - t.n, the negative tangential component of the viscous stress.
+/// Traction is p n - t.n.
+/// Here n is the normal, p is pressure, and t = mu (grad(u) + grad(u)^T)
+/// is the viscous stress tensor.
 //
-void bpost(Simulation* simulation, const mshType& lM, Array<double>& res, const SolutionStates& solutions,
-    consts::OutputNameType outGrp)
+void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<double>& trac,
+    const SolutionStates& solutions)
 {
   using namespace consts;
 
@@ -139,12 +146,7 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& res, const 
   #ifdef debug_bpost
   DebugMsg dmsg(__func__, com_mod.cm.idcm());
   dmsg.banner();
-  dmsg << "outGrp: " << outGrp;
 #endif
-
-  if ((outGrp != OutputNameType::outGrp_WSS) && (outGrp != OutputNameType::outGrp_trac)) {
-    throw std::runtime_error("Invalid output group. Correction is required in BPOST");
-  }
 
   int iEq = 0;
   int eNoN = lM.eNoN;
@@ -159,8 +161,10 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& res, const 
   const int tnNo = com_mod.tnNo;
   const int nsd = com_mod.nsd;
 
-  Vector<double> sA(tnNo); 
-  Array<double> sF(maxNSD,tnNo); 
+  // Rows 0..nsd-1 hold WSS, rows nsd..2*nsd-1 traction and row iA the nodal
+  // weights, so one halo exchange synchronizes all of them.
+  const int iA = 2*nsd;
+  Array<double> sF(iA+1,tnNo);
   Array<double> xl(nsd,eNoN); 
   Array<double> ul(nsd,eNoN); 
   Array<double> gnV(nsd,tnNo); 
@@ -323,26 +327,20 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& res, const 
         }
 
         taue = Tdn - ndTdn*nV;
-        Vector<double> lRes(maxNSD);
+        Vector<double> lRes(iA);
 
-        if (outGrp == OutputNameType::outGrp_WSS) {
-          for (int i = 0; i < nsd; i++) {
-            lRes(i) = -taue(i);
-          }
-
-        } else if (outGrp == OutputNameType::outGrp_trac) {
-          for (int i = 0; i < nsd; i++) {
-            lRes(i) = p*nV(i) - Tdn(i);
-          } 
+        for (int i = 0; i < nsd; i++) {
+          lRes(i) = -taue(i);
+          lRes(i+nsd) = p*nV(i) - Tdn(i);
         }
 
         // Mapping Tau into the nodes by assembling it into a local vector
         //
         for (int a = 0; a < eNoN; a++) {
           int Ac = lM.IEN(a,Ec);
-          sA(Ac) = sA(Ac) + w*N(a);
+          sF(iA,Ac) = sF(iA,Ac) + w*N(a);
 
-          for (int i = 0; i < maxNSD; i++) {
+          for (int i = 0; i < iA; i++) {
             sF(i,Ac) = sF(i,Ac) + w*N(a)*lRes(i);
           }
         }
@@ -351,26 +349,27 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& res, const 
   }
 
   all_fun::commu(com_mod, sF);
-  all_fun::commu(com_mod, sA);
 
   for (int iFa = 0; iFa < lM.nFa; iFa++) {
     for (int a = 0; a < lM.fa[iFa].nNo; a++) {
       int Ac = lM.fa[iFa].gN(a);
-      if (!utils::is_zero(sA(Ac))) {
-        for (int i = 0; i < maxNSD; i++) {
-          sF(i,Ac) = sF(i,Ac) / sA(Ac);
+      if (!utils::is_zero(sF(iA,Ac))) {
+        for (int i = 0; i < iA; i++) {
+          sF(i,Ac) = sF(i,Ac) / sF(iA,Ac);
         }
-        sA(Ac) = 1.0;
+        sF(iA,Ac) = 1.0;
       }
     }
   }
 
-  res = 0.0;
+  wss = 0.0;
+  trac = 0.0;
 
   for (int a = 0; a < lM.nNo; a++) {
     int Ac = lM.gN(a);
-    for (int i = 0; i < maxNSD; i++) {
-      res(i,a) = sF(i,Ac);
+    for (int i = 0; i < nsd; i++) {
+      wss(i,a) = sF(i,Ac);
+      trac(i,a) = sF(i+nsd,Ac);
     }
   }
 }
@@ -771,6 +770,13 @@ void fib_stretch(const ComMod& com_mod, const int iEq, const mshType& lM,
       }
       auto fl = mat_fun::mat_mul(F, fiber);
       double lambda = utils::norm(fl);
+
+      // A prestrained fiber is already stretched on the mesh: measure from its
+      // stress-free length, as the material model does (see prestrain.h).
+      if (lM.prestrain.has_prestrain()) {
+        const Eigen::Map<const Eigen::VectorXd> f(fiber.data(), nsd);
+        lambda *= f.norm() / (lM.prestrain.get(g, e).inverse() * f).norm();
+      }
 
       // L2 projection from integration points to nodes
       double w = lM.w(g)*Jac;
@@ -1842,6 +1848,8 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
   Array<double> yl(tDof,fs.eNoN); 
   Array<double> fibers;
   Vector<double> resl(m); 
+
+  const bool prestrained = lM.prestrain.has_prestrain();
   Array<double> Nx(nsd,fs.eNoN); 
   Vector<double> N(fs.eNoN);
   Vector<int> element_nodes(fs.eNoN);
@@ -1935,8 +1943,17 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
       const auto disp = eigen_view_rows<nsd>(dl, i);  // nodal displacements
       const auto vel  = eigen_view_rows<nsd>(yl, i);  // nodal velocities
 
-      // Deformation gradient: F = I + Grad(u)
-      const Matrix<nsd> F = Im + disp * Nxm.transpose();
+      // Deformation gradient from the stress-free configuration: F = (I + Grad u) F0.
+      // Output of a quadratic element uses a linear one's quadrature, so takes
+      // the element average of the prestrain.
+      Matrix<nsd> F0 = Im;
+      if (prestrained) {
+        F0 = (fs.nG == lM.nG) ? lM.prestrain.get(g, e) : lM.prestrain.get_mean(e);
+        if (lM.fibers.has_fibers()) {
+          eigen_view_mutable(fibers) = (F0.inverse() * eigen_view<nsd>(fibers)).colwise().normalized();
+        }
+      }
+      const Matrix<nsd> F = (Im + disp * Nxm.transpose()) * F0;
       const double detF = F.determinant();
 
       Vector<double> ed(com_mod.nsymd);
@@ -2070,6 +2087,14 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
               sigma(1,0) = sigma(0,1);
             }
 
+            // The VTK writer adds nodal prestress during prestress initialization.
+            if (!com_mod.compute_prestress) {
+              sigma += S0;
+            }
+
+            // Small-strain theory: the 2nd Piola-Kirchhoff stress output equals sigma.
+            S = sigma;
+
           } else if (cPhys == EquationType::phys_ustruct) {
             double p = 0.0;
             for (int a = 0; a < fs.eNoN; a++) {
@@ -2083,7 +2108,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
                 eigen_view<nsd>(fibers), Ta, S, Dm, Ja);
 
             static mat_models::ViscousResponse<nsd> visc;
-            visc.update(eq.dmn[cDmn], fs.eNoN, Nx, vx, F, recompute_visc);
+            visc.update(eq.dmn[cDmn], fs.eNoN, mat_fun::eigen_view<nsd>(Nx), vx, F, recompute_visc);
             // Match assembly: elastic + viscous + prestress.
             S = S + visc.S() + S0;
 
@@ -2104,7 +2129,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
                 eigen_view<nsd>(fibers), Ta, S, Dm, Ja);
 
             static mat_models::ViscousResponse<nsd> visc;
-            visc.update(eq.dmn[cDmn], fs.eNoN, Nx, vx, F, recompute_visc);
+            visc.update(eq.dmn[cDmn], fs.eNoN, mat_fun::eigen_view<nsd>(Nx), vx, F, recompute_visc);
             // Match assembly: elastic + viscous + prestress.
             S = S + visc.S() + S0;
 
@@ -2194,13 +2219,13 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
     sF = 0.0;
     sA = 0.0;
 
-    Vector<double> xi0(nsd);
-    for (int g = 0; g < fs.nG; g++) {
-      for (int i = 0; i < fs.xi.nrows(); i++) {
-        xi0 = xi0 + fs.xi(i,g);
-      }
-    }
-    xi0 = xi0 / static_cast<double>(fs.nG);
+    // Reference coordinates of the nodes of the higher-order parent element.
+    // They give the position of the edge, face and center nodes within the
+    // low-order element, where the low-order shape functions below are
+    // evaluated to weight the corner values.
+    //
+    Array<double> xiN(nsd, lM.eNoN);
+    nn::get_nodal_xi(nsd, lM.eType, lM.eNoN, xiN);
 
     Array<double> yl(m,fs.eNoN); 
     Vector<double> eNds(tnNo);
@@ -2236,15 +2261,13 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
 
       for (int a = fs.eNoN; a < lM.eNoN; a++) {
         int Ac = lM.IEN(a,e);
-        auto xp = com_mod.x.col(Ac);
-        auto xi = xi0;
-        nn::get_nnx(nsd, fs.eType, fs.eNoN, xl, fs.xib, fs.Nb, xp, xi, N, Nx);
+        auto xi = xiN.col(a);
+        nn::get_gnn(nsd, fs.eType, fs.eNoN, xi, N, Nx);
 
         resl = 0.0;
         for (int i = 0; i < fs.eNoN; i++) {
           resl = resl + N(i)*yl.col(i);
         }
-        i = fs.eNoN - 1;
 
         if (eNds(Ac) == 0) {
           eNds(Ac) = 1;

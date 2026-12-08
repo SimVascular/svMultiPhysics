@@ -33,7 +33,7 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
   int mynNo = lhs.mynNo;
 
   Vector<double> X(nNo), P(nNo), SP(nNo), DGP(nNo); 
-  Array<double> GP(dof,nNo), unCondU(dof,nNo);
+  Array<double> GP(dof,nNo);
 
   double time = fsi_linear_solver::fsils_cpu_t();
   ls.success = false;
@@ -70,22 +70,19 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
 
     errO = err;
 
-    // GP = G * P
-    spar_mul::fsils_spar_mul_sv(lhs, lhs.rowPtr, lhs.colPtr, dof, G, P, GP);
+    // GP = G * P and SP = L * P
+    spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, dof, G, L, P, GP, SP);
 
     for (auto& face : lhs.face) {
       if (face.coupledFlag) {
         auto unCondU = GP;
-        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, dof, unCondU, GP);
+        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, GP);
         break;
       }
     }
 
     // DGP = K * GP
     spar_mul::fsils_spar_mul_vs(lhs, lhs.rowPtr, lhs.colPtr, dof, D, GP, DGP);
-
-    // SP = L * P
-    spar_mul::fsils_spar_mul_ss(lhs, lhs.rowPtr, lhs.colPtr, L, P, SP);
 
     // SP = SP - DGP
     omp_la::omp_sum_s(nNo, -1.0, SP, DGP);

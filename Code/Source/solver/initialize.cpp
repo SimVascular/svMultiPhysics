@@ -19,6 +19,7 @@
 #include "nn.h"
 #include "output.h"
 #include "post.h"
+#include "prestrain.h"
 #include "set_bc.h"
 #include "txt.h"
 #include "utils.h"
@@ -34,6 +35,7 @@
 
 #include "mpi.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <math.h>
@@ -73,7 +75,7 @@ void init_from_bin(Simulation* simulation, const std::string& fName, std::array<
   bool ibFlag = com_mod.ibFlag;
   bool dFlag = com_mod.dFlag;
   bool sstEq = com_mod.sstEq;
-  bool pstEq = com_mod.pstEq;
+  bool compute_prestress = com_mod.compute_prestress;
   bool cepEq = cep_mod.cepEq;
   bool risFlag = com_mod.risFlag;
   bool urisFlag = com_mod.urisFlag;
@@ -85,7 +87,7 @@ void init_from_bin(Simulation* simulation, const std::string& fName, std::array<
   #ifdef debug_init_from_bin 
   dmsg << "dFlag: " << dFlag;
   dmsg << "sstEq: " << sstEq;
-  dmsg << "pstEq: " << pstEq;
+  dmsg << "compute_prestress: " << compute_prestress;
   dmsg << "cepEq: " << cepEq;
   dmsg << "cm.tF(): " << cm.tF(cm_mod); 
   #endif
@@ -120,7 +122,7 @@ void init_from_bin(Simulation* simulation, const std::string& fName, std::array<
 
       if (sstEq) {
 
-        if (pstEq) {
+        if (compute_prestress) {
           bin_file.read((char*)pS0.data(), pS0.msize());
           bin_file.read((char*)Ad.data(), Ad.msize());
 
@@ -142,7 +144,7 @@ void init_from_bin(Simulation* simulation, const std::string& fName, std::array<
 
       } else {
 
-        if (pstEq) {
+        if (compute_prestress) {
           bin_file.read((char*)pS0.data(), pS0.msize());
 
         } else if (cepEq) {
@@ -176,23 +178,6 @@ void init_from_bin(Simulation* simulation, const std::string& fName, std::array<
   //
   // [TODO:DaveP] not implemented.
   //
-  } else {
-    if (dFlag) {
-      if (pstEq) {
-        //READ(fid,REC=cm.tF()) tStamp, cTS, time, timeP(1), eq.iNorm, cplBC.xo, Yo, Ao, Do, pS0, ib.Yb, ib.Auo, ib.Ubo
-      } else {
-         //READ(fid,REC=cm.tF()) tStamp, cTS, time, timeP(1), eq.iNorm, cplBC.xo, Yo, Ao, Do, ib.Yb, ib.Auo, ib.Ubo
-      }
-    } else {
-      //READ(fid,REC=cm.tF()) tStamp, cTS, time, timeP(1), eq.iNorm, cplBC.xo, Yo, Ao, ib.Yb, ib.Auo, ib.Ubo
-    }
-
-    /*
-    if (com_mod.ib.cpld == ibCpld_I) {
-      com_mod.ib.Aun = com_mod.ib.Auo;
-      com_mod.ib.Ubn = com_mod.ib.Ubo;
-    }
-    */
   }
 
   bin_file.close();
@@ -311,6 +296,63 @@ void init_from_vtu(Simulation* simulation, const std::string& fName, std::array<
   Ao = all_fun::local(com_mod, cm_mod, cm, tmpA);
   Yo = all_fun::local(com_mod, cm_mod, cm, tmpY);
   Do = all_fun::local(com_mod, cm_mod, cm, tmpD);
+}
+
+static void warn_fully_constrained_taylor_hood_elements(const ComMod& com_mod, const CmMod& cm_mod)
+{
+  if (std::none_of(com_mod.msh.begin(), com_mod.msh.end(), [](const mshType& msh) { return msh.nFs == 2; })) {
+    return;
+  }
+
+  const auto& lhs = com_mod.lhs;
+  const auto is_flow_domain = [](const dmnType& domain) {
+    return domain.phys == consts::Equation_fluid || domain.phys == consts::Equation_stokes;
+  };
+  for (int iEq = 0; iEq < com_mod.nEq; ++iEq) {
+    const auto& eq = com_mod.eq[iEq];
+    if (std::none_of(eq.dmn.begin(), eq.dmn.end(), is_flow_domain)) {
+      continue;
+    }
+
+    Array<double> fixed(com_mod.nsd, lhs.nNo);
+    for (const auto& bc : eq.bc) {
+      if (bc.lsPtr < 0 || lhs.face[bc.lsPtr].bGrp != fsi_linear_solver::BcType::BC_TYPE_Dir) {
+        continue;
+      }
+      const auto& face = lhs.face[bc.lsPtr];
+      for (int a = 0; a < face.nNo; ++a) {
+        for (int i = 0; i < std::min(face.dof, com_mod.nsd); ++i) {
+          if (face.free_component_mask(i,a) == 0.0) {
+            fixed(i,face.glob(a)) = 1.0;
+          }
+        }
+      }
+    }
+    fsi_linear_solver::fsils_commuv(lhs, com_mod.nsd, fixed);
+
+    const auto fixed_components = mat_fun::eigen_view(fixed);
+    int count = 0;
+    for (const auto& msh : com_mod.msh) {
+      if (msh.nFs != 2) {
+        continue;
+      }
+      for (int e = 0; e < msh.nEl; ++e) {
+        bool all_fixed = is_flow_domain(eq.dmn[all_fun::domain(com_mod, msh, iEq, e)]);
+        for (int a = 0; a < msh.eNoN && all_fixed; ++a) {
+          const int node = lhs.map(msh.IEN(a,e));
+          all_fixed = fixed_components.col(node).minCoeff() > 0.0;
+        }
+        count += all_fixed;
+      }
+    }
+    count = com_mod.cm.reduce(cm_mod, count);
+    if (count > 0 && com_mod.cm.mas(cm_mod)) {
+      std::cout << "WARNING: " << count << " Taylor-Hood element(s) of equation '" << eq.sym
+                << "' have all of their nodes on faces with a strong Dirichlet velocity BC. The pressure at a corner"
+                << " node shared only by such elements is undetermined, so it can be wrong and the linear solver may"
+                << " fail to converge. Remesh so that every element has a node off these faces." << std::endl;
+    }
+  }
 }
 
 /// @brief Initialize or finalize svFSI variables/structures.
@@ -440,7 +482,7 @@ void initialize(Simulation* simulation, Vector<double>& timeP)
     // would have to exclude those assemblies from the accumulation, which is
     // not implemented.
     svmp::throw_if<svmp::NotImplementedException>(
-        eq.line_search_enabled && com_mod.pstEq,
+        eq.line_search_enabled && com_mod.compute_prestress,
         "Line search (the " + LineSearchParameters::xml_element_name_ +
             " XML element) is not implemented for prestress simulations.");
 
@@ -552,7 +594,7 @@ void initialize(Simulation* simulation, Vector<double>& timeP)
 
   i = 2*tDof;
   if (dFlag) i = 3*tDof;
-  if (com_mod.pstEq) i = i + com_mod.nsymd;
+  if (com_mod.compute_prestress) i = i + com_mod.nsymd;
   if (com_mod.sstEq) i = i + nsd;
   if (cep_mod.cepEq) {
     i = i + cep_mod.nXion;
@@ -698,12 +740,22 @@ void initialize(Simulation* simulation, Vector<double>& timeP)
   }
 
   // PRESTRESS
-  if (com_mod.pstEq) {
+  if (com_mod.compute_prestress) {
     int nsymd = com_mod.nsymd; 
     com_mod.pS0.resize(nsymd,tnNo); 
     com_mod.pSn.resize(nsymd,tnNo); 
     com_mod.pSa.resize(tnNo); 
   } 
+
+  // When computing prestrain, a mesh without a <Prestrain_file_path>
+  // starts from F0 = I.
+  if (com_mod.compute_prestrain) {
+    for (auto& msh : com_mod.msh) {
+      if (!msh.prestrain.has_prestrain()) {
+        msh.prestrain.set_identity(nsd, msh.nG, msh.nEl);
+      }
+    }
+  }
 
   // Electrophysiology
   //
@@ -884,6 +936,7 @@ void initialize(Simulation* simulation, Vector<double>& timeP)
   // Preparing faces and BCs
   //
   baf_ini_ns::baf_ini(simulation, initial_solutions);
+  warn_fully_constrained_taylor_hood_elements(com_mod, cm_mod);
 
   // As all the arrays are allocated, call BIN to VTK for conversion
   //

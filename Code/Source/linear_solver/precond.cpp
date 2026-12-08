@@ -83,6 +83,56 @@ void pos_mul(const Array<int>& rowPtr, const Vector<int>& colPtr, const int nNo,
   }
 }
 
+/// @brief Scale a zero-diagonal pressure (last dof), as for Taylor-Hood elements,
+/// by the inverse norm of its column in the scaled velocity rows, so that the
+/// scaled G^T G has a unit diagonal. diag is the diagonal summed over processes;
+/// at shared nodes the norms use partial rows.
+//
+void scale_zero_diagonal_pressure(const fsi_linear_solver::FSILS_lhsType& lhs, const int dof, const Array<double>& Val,
+    const Array<double>& diag, Array<double>& W)
+{
+  if (dof < 2) {
+    return;
+  }
+  const int p = dof - 1;
+
+  // The nodes, of those the equation reaches, whose pressure diagonal is zero
+  Vector<int> zero(lhs.nNo);
+  int found = 0;
+  for (int Ac = 0; Ac < lhs.nNo; Ac++) {
+    bool reached = false;
+    for (int c = 0; c < p; c++) {
+      reached = reached || diag(c,Ac) != 0.0;
+    }
+    zero(Ac) = reached && diag(p,Ac) == 0.0;
+    found |= zero(Ac);
+  }
+  if (lhs.commu.nTasks > 1) {
+    MPI_Allreduce(MPI_IN_PLACE, &found, 1, MPI_INT, MPI_MAX, lhs.commu.comm);
+  }
+  if (!found) {
+    return;
+  }
+
+  // The squared norm of the pressure column
+  Array<double> D(1, lhs.nNo);
+  for (int Ac = 0; Ac < lhs.nNo; Ac++) {
+    for (int i = lhs.rowPtr(0,Ac); i <= lhs.rowPtr(1,Ac); i++) {
+      for (int c = 0; c < p; c++) {
+        const double g = W(c,Ac) * Val(c*dof + p, i);
+        D(0,lhs.colPtr(i)) += g*g;
+      }
+    }
+  }
+  fsils_commuv(lhs, 1, D);
+
+  for (int Ac = 0; Ac < lhs.nNo; Ac++) {
+    if (zero(Ac) && D(0,Ac) > 0.0) {
+      W(p,Ac) = W(p,Ac) / sqrt(D(0,Ac));
+    }
+  }
+}
+
 //--------------
 // precond_diag 
 //--------------
@@ -160,6 +210,12 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
 
   fsils_commuv(lhs, dof, W);
 
+  // The summed diagonal, which the pressure scaling needs once W is inverted
+  Array<double> diag;
+  if (dof > 1) {
+    diag = W;
+  }
+
   // Accounting for Dirichlet BC and inversing W = W^{-1/2}
   //
   for (int Ac = 0; Ac < nNo; Ac++) {
@@ -191,11 +247,13 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < n; i++) {
-          W(i,Ac) = W(i,Ac) * face.val(i,a);
+          W(i,Ac) = W(i,Ac) * face.free_component_mask(i,a);
         }
       }
     }
   }
+
+  scale_zero_diagonal_pressure(lhs, dof, Val, diag, W);
 
   // Pre-multipling K with W: K = W*K
   pre_mul(rowPtr, lhs.nNo, lhs.nnz, dof, Val, W);
@@ -222,19 +280,14 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.valM(i,a) = face.val(i,a) * W(i,Ac);
+          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * W(i,Ac);
         }
       }
-      
-      // If this is a Coupled BC with a cap, also compute cap_valM from cap_val
-      if (face.has_cap) {
-        int cap_nNo = face.cap_val.ncols();
-        for (int a = 0; a < cap_nNo; a++) {
-          int Ac = face.cap_glob(a);
-          if (Ac < 0) continue;  // cap node not on this rank
-          for (int i = 0; i < std::min(face.dof,dof); i++) {
-            face.cap_valM(i,a) = face.cap_val(i,a) * W(i,Ac);
-          }
+
+      for (int a = 0; a < face.flowrate_derivative.ncols(); a++) {
+        int Ac = face.flowrate_derivative_node_indices(a);
+        for (int i = 0; i < std::min(face.dof,dof); i++) {
+          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * W(i,Ac);
         }
       }
     }
@@ -278,7 +331,7 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < n; i++) {
-          Wr(i,Ac) = Wr(i,Ac) * face.val(i,a);
+          Wr(i,Ac) = Wr(i,Ac) * face.free_component_mask(i,a);
         }
       }
     }
@@ -286,7 +339,7 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
 
   fsils_commuv(lhs, dof, Wr);
 
-  // For parallel case, val and Wr can be larger than 1 due to
+  // For parallel case, free_component_mask and Wr can be larger than 1 due to
   // the addition operator in FSILS_COMMUV. Hence need renormalization.
   //
   Wr = Wr - 0.5;

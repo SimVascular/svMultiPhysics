@@ -19,4 +19,8 @@ void fsils_spar_mul_vs(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vecto
 void fsils_spar_mul_vv(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
     const int dof, const Array<double>& K, const Array<double>& U, Array<double>& KU);
 
+void fsils_spar_mul_sv_ss(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
+    const int dof, const Array<double>& K, const Vector<double>& L, const Vector<double>& U,
+    Array<double>& KU, Vector<double>& LU);
+
 };

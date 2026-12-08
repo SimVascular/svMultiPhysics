@@ -226,7 +226,7 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
   auto& pS0 = com_mod.pS0;
   auto& pSn = com_mod.pSn;
   auto& pSa = com_mod.pSa;
-  bool pstEq = com_mod.pstEq;
+  bool compute_prestress = com_mod.compute_prestress;
 
   int eNoN = lM.eNoN;
   const bool mesh_has_fibers = lM.fibers.has_fibers();
@@ -298,16 +298,9 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
     // Define element coordinates appropriate for function spaces
     Array<double> xwl(nsd,fs[0].eNoN);
     Array<double> Nwx(nsd,fs[0].eNoN);
-    Array<double> xql(nsd,fs[1].eNoN);
     Array<double> Nqx(nsd,fs[1].eNoN);
 
     xwl = xl;
-
-    for (int i = 0; i < nsd; i++) {
-      for (int j = 0; j < fs[1].eNoN; j++) {
-        xql(i,j) = xl(i,j);
-      }
-    }
 
     // Gauss integration 1
     //
@@ -367,12 +360,11 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
         }
       }
 
-      if (g == 0 || !fs[1].lShpF) {
-        auto Nx = fs[1].Nx.slice(g);
-        nn::gnn(fs[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_usolid] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
+      if (vmsStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
 
       double w = fs[1].w(g) * Jac;
@@ -419,8 +411,6 @@ int get_col_ptr(ComMod& com_mod, const int rowN, const int colN)
   return ptr;
 }
 
-/// @brief Reproduces Fortran USTRUCT2D_C.
-//
 void ustruct_2d_c(ComMod& com_mod, CepMod& cep_mod, const bool vmsFlag, const int eNoNw, const int eNoNq,
     const double w, const double Je, const Vector<double>& Nw,  const Vector<double>& Nq,
     const Array<double>& Nwx, const Array<double>& Nqx, const Array<double>& al, const Array<double>& yl,
@@ -586,8 +576,6 @@ void ustruct_2d_c(ComMod& com_mod, CepMod& cep_mod, const bool vmsFlag, const in
   }
 }
 
-/// @brief Reproduces Fortran USTRUCT3D_C.
-//
 void ustruct_3d_c(ComMod& com_mod, CepMod& cep_mod, const bool vmsFlag, const int eNoNw, const int eNoNq,
     const double w, const double Je, const Vector<double>& Nw,  const Vector<double>& Nq,
     const Array<double>& Nwx, const Array<double>& Nqx, const Array<double>& al, const Array<double>& yl,
@@ -767,8 +755,6 @@ void ustruct_3d_c(ComMod& com_mod, CepMod& cep_mod, const bool vmsFlag, const in
   }
 }
 
-/// @brief Replicates Fortran USTRUCT2D_M.
-//
 void ustruct_2d_m(ComMod &com_mod, CepMod &cep_mod, const bool vmsFlag,
                   const int eNoNw, const int eNoNq,
                   const double w, const double Je, const Vector<double> &Nw,
@@ -865,7 +851,7 @@ void ustruct_2d_m(ComMod &com_mod, CepMod &cep_mod, const bool vmsFlag,
   // element (e.g. linear triangles and tetrahedra).
   static mat_models::ViscousResponse<2> visc;
 
-  visc.update(dmn, eNoNw, Nwx, vx, F, recompute_visc);
+  visc.update(dmn, eNoNw, Nwxm, vx, F, recompute_visc);
 
   // Compute rho and beta depending on the volumetric penalty model
   //
@@ -1013,8 +999,6 @@ void ustruct_2d_m(ComMod &com_mod, CepMod &cep_mod, const bool vmsFlag,
   }
 }
 
-/// @brief Reproduces Fortran USTRUCT3D_M.
-//
 void ustruct_3d_m(ComMod &com_mod, CepMod &cep_mod, const bool vmsFlag,
                   const int eNoNw, const int eNoNq,
                   const double w, const double Je, const Vector<double> &Nw,
@@ -1113,7 +1097,7 @@ void ustruct_3d_m(ComMod &com_mod, CepMod &cep_mod, const bool vmsFlag,
   // previous Gauss point's when shape function gradients are constant within an
   // element (e.g. linear triangles and tetrahedra).
   static mat_models::ViscousResponse<3> visc;
-  visc.update(dmn, eNoNw, Nwx, vx, F, recompute_visc);
+  visc.update(dmn, eNoNw, Nwxm, vx, F, recompute_visc);
 
   // Compute rho and beta depending on the volumetric penalty model
   //

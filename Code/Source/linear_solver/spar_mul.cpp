@@ -12,6 +12,9 @@
 
 #include "fsils_api.hpp"
 
+#include <memory>
+#include <stdexcept>
+
 namespace spar_mul {
 
 /// @brief Reproduces 'SUBROUTINE FSILS_SPARMULSS(lhs, rowPtr, colPtr, K, U, KU)'
@@ -228,6 +231,51 @@ void fsils_spar_mul_vv(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vecto
   } 
 
   fsils_commuv(lhs, dof, KU);
+}
+
+/// @brief KU = K * U and LU = L * U, summed in one traversal of the sparse graph
+/// and exchanged together.
+//
+void fsils_spar_mul_sv_ss(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
+    const int dof, const Array<double>& K, const Vector<double>& L, const Vector<double>& U,
+    Array<double>& KU, Vector<double>& LU)
+{
+  if (dof > consts::maxNSD) {
+    throw std::runtime_error("[fsils_spar_mul_sv_ss] dof must not exceed consts::maxNSD");
+  }
+
+  int nNo = lhs.nNo;
+
+  // Rows 0 to dof-1 hold K * U and row dof holds L * U. Every entry is set
+  // below, so the work array is not zeroed.
+  std::unique_ptr<double[]> work(new double[(dof+1)*nNo]);
+  Array<double> KLU(dof+1, nNo, work.get());
+
+  for (int i = 0; i < nNo; i++) {
+    double s[consts::maxNSD+1] = {};
+    for (int j = rowPtr(0,i); j <= rowPtr(1,i); j++) {
+      double u = U(colPtr(j));
+      for (int m = 0; m < consts::maxNSD; m++) {
+        if (m < dof) {
+          s[m] += K(m,j) * u;
+        }
+      }
+      s[consts::maxNSD] += L(j) * u;
+    }
+    for (int m = 0; m < dof; m++) {
+      KLU(m,i) = s[m];
+    }
+    KLU(dof,i) = s[consts::maxNSD];
+  }
+
+  fsils_commuv(lhs, dof+1, KLU);
+
+  for (int i = 0; i < nNo; i++) {
+    for (int m = 0; m < dof; m++) {
+      KU(m,i) = KLU(m,i);
+    }
+    LU(i) = KLU(dof,i);
+  }
 }
 
 };
