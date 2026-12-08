@@ -49,7 +49,8 @@ runs:
         source /conda/etc/profile.d/conda.sh
         conda activate svmultiphysics
         source "$GITHUB_WORKSPACE/.github/actions/ci-helpers.sh"
-        ci_build_svzerodsolver "$(nproc)"
+        zero_commit=$(ci_resolve_svzerodsolver "$GITHUB_WORKSPACE/release.json")
+        ci_build_svzerodsolver "$(nproc)" "$zero_commit"
         
     - name: Build svMultiPhysics
       shell: bash
