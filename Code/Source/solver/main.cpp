@@ -9,6 +9,7 @@
 //
 #include "Simulation.h"
 #include "Integrator.h"
+#include "PerformanceReporter.h"
 #include "RuntimeIdentity.h"
 
 #include "all_fun.h"
@@ -704,9 +705,9 @@ int main(int argc, char *argv[])
     }
   }
 
-  simulation->timings.report(file_name, simulation->chnl_mod.appPath,
-                             MPI_Wtime() - simulation_start, runtime_identity_snapshot,
-                             MPI_COMM_WORLD);
+  PerformanceReporter reporter(simulation->timings.snapshot(), runtime_identity_snapshot);
+  reporter.write(file_name, simulation->chnl_mod.appPath,
+                 MPI_Wtime() - simulation_start, MPI_COMM_WORLD);
   MPI_Finalize();
   return 0;
 

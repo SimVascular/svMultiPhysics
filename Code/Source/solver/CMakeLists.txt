@@ -242,6 +242,7 @@ set(CSRCS
   read_msh.h read_msh.cpp
   remesh.h remesh.cpp
   remeshTet.cpp
+  PerformanceReporter.h PerformanceReporter.cpp
   RuntimeIdentity.h RuntimeIdentity.cpp
   SimulationTimings.h SimulationTimings.cpp
   prestrain.h prestrain.cpp
