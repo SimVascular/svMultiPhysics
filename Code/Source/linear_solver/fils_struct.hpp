@@ -197,6 +197,9 @@ class FSILS_lhsType
     /// Diagonal pointer                    (USE)
     Vector<int> diagPtr;
 
+    /// Transpose pointer, -1 if absent     (USE)
+    Vector<int> transPtr;
+
     /// Mapping of nodes                    (USE)
     Vector<int> map;
 
@@ -251,6 +254,9 @@ class FSILS_subLsType
 
     /// Calling duration            (OUT)
     double callD;  
+
+    /// GMRES Krylov basis, kept between solves (TMP)
+    Array3<double> u;
 };
 
 class FSILS_lsType 
@@ -271,6 +277,11 @@ class FSILS_lsType
     FSILS_subLsType GM;
     FSILS_subLsType CG;
     FSILS_subLsType RI;
+
+    /// NS solver blocks of Val and outer-iteration directions, kept between solves (TMP)
+    Array<double> Gt, mK, mG, mD, P, MP;
+    Vector<double> mL;
+    Array3<double> U, MU;
 };
 
 
