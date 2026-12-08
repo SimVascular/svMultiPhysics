@@ -207,6 +207,10 @@ class FSILS_lhsType
 
     std::vector<FSILS_cSType> cS;
 
+    /// For each node shared with two or more lower processes, the cS index and
+    /// position of its copies in process order; see fsils_commuv()   (USE)
+    std::vector<std::vector<std::pair<int,int>>> reorderPtr;
+
     std::vector<FSILS_faceType> face;
 };
 
