@@ -131,6 +131,10 @@ Files</h2></td></tr>
 <tr class="memdesc:_symmetric_triangle_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fixed, contained Dunavant tables and ordered symmetry expansion. <br /></td></tr>
 <tr class="memitem:SymmetricTriangleQuadrature_2Eh" id="r_SymmetricTriangleQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_triangle_quadrature_8h.html">SymmetricTriangleQuadrature.h</a></td></tr>
 <tr class="memdesc:_symmetric_triangle_quadrature_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contained Dunavant rules on the unit right triangle. <br /></td></tr>
+<tr class="memitem:TetrahedronQuadrature_2Ecpp" id="r_TetrahedronQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_tetrahedron_quadrature_8cpp.html">TetrahedronQuadrature.cpp</a></td></tr>
+<tr class="memdesc:_tetrahedron_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Validated composition of supplied line quadrature into tetrahedron rules. <br /></td></tr>
+<tr class="memitem:TetrahedronQuadrature_2Eh" id="r_TetrahedronQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_tetrahedron_quadrature_8h.html">TetrahedronQuadrature.h</a></td></tr>
+<tr class="memdesc:_tetrahedron_quadrature_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Centroid and bounded Duffy quadrature on the unit right tetrahedron. <br /></td></tr>
 <tr class="memitem:TriangleQuadrature_2Ecpp" id="r_TriangleQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_triangle_quadrature_8cpp.html">TriangleQuadrature.cpp</a></td></tr>
 <tr class="memdesc:_triangle_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Validated composition of supplied line quadrature into triangle rules. <br /></td></tr>
 <tr class="memitem:TriangleQuadrature_2Eh" id="r_TriangleQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_triangle_quadrature_8h.html">TriangleQuadrature.h</a></td></tr>
@@ -160,6 +164,14 @@ Functions</h2></td></tr>
 <tr class="memdesc:gad3a6213a5d9f13d7a1128e28676b7919"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the largest supported symmetric triangle exactness.  <br /></td></tr>
 <tr class="memitem:ga2323445c88b01b5190dce87875881cf2" id="r_ga2323445c88b01b5190dce87875881cf2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga2323445c88b01b5190dce87875881cf2">svmp::FE::quadrature::make_symmetric_triangle_rule</a> (int requested_exactness)</td></tr>
 <tr class="memdesc:ga2323445c88b01b5190dce87875881cf2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the smallest Dunavant rule meeting the requested degree.  <br /></td></tr>
+<tr class="memitem:ga30ce5bfa83409a7f4379b0081039469a" id="r_ga30ce5bfa83409a7f4379b0081039469a"><td class="memItemLeft" align="right" valign="top">constexpr int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga30ce5bfa83409a7f4379b0081039469a">svmp::FE::quadrature::max_tetrahedron_exactness</a> () noexcept</td></tr>
+<tr class="memdesc:ga30ce5bfa83409a7f4379b0081039469a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the project bound on requested tetrahedron exactness.  <br /></td></tr>
+<tr class="memitem:gabf2be0ad67aee8bc6a1c109f1ce03d06" id="r_gabf2be0ad67aee8bc6a1c109f1ce03d06"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gabf2be0ad67aee8bc6a1c109f1ce03d06">svmp::FE::quadrature::make_tetrahedron_centroid_rule</a> ()</td></tr>
+<tr class="memdesc:gabf2be0ad67aee8bc6a1c109f1ce03d06"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the centroid rule on the unit tetrahedron.  <br /></td></tr>
+<tr class="memitem:ga9c9c976c51be5ba08d414c34c5556a7a" id="r_ga9c9c976c51be5ba08d414c34c5556a7a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga9c9c976c51be5ba08d414c34c5556a7a">svmp::FE::quadrature::make_tetrahedron_rule</a> (int requested_exactness, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;u_rule, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;v_rule, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;w_rule)</td></tr>
+<tr class="memdesc:ga9c9c976c51be5ba08d414c34c5556a7a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a Duffy quadrature rule on the unit tetrahedron \(x,y,z\ge0,\ x+y+z\le1\) from three line rules.  <br /></td></tr>
+<tr class="memitem:ga9426f988117c4a031f7ca2a9a1f3192d" id="r_ga9426f988117c4a031f7ca2a9a1f3192d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga9426f988117c4a031f7ca2a9a1f3192d">svmp::FE::quadrature::make_tetrahedron_rule</a> (int requested_exactness, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;line_rule)</td></tr>
+<tr class="memdesc:ga9426f988117c4a031f7ca2a9a1f3192d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reuse one line rule in all three Duffy directions.  <br /></td></tr>
 <tr class="memitem:gaebb9d6448dd5086d9c4da139dbbdf9bd" id="r_gaebb9d6448dd5086d9c4da139dbbdf9bd"><td class="memItemLeft" align="right" valign="top">constexpr int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gaebb9d6448dd5086d9c4da139dbbdf9bd">svmp::FE::quadrature::max_triangle_exactness</a> () noexcept</td></tr>
 <tr class="memdesc:gaebb9d6448dd5086d9c4da139dbbdf9bd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the project bound on requested triangle exactness.  <br /></td></tr>
 <tr class="memitem:ga1cd73259a6b9251c3039b7c9817f8bf0" id="r_ga1cd73259a6b9251c3039b7c9817f8bf0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga1cd73259a6b9251c3039b7c9817f8bf0">svmp::FE::quadrature::make_triangle_centroid_rule</a> ()</td></tr>
@@ -345,6 +357,140 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="gabf2be0ad67aee8bc6a1c109f1ce03d06" name="gabf2be0ad67aee8bc6a1c109f1ce03d06"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gabf2be0ad67aee8bc6a1c109f1ce03d06">&#9670;&#160;</a></span>make_tetrahedron_centroid_rule()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_tetrahedron_centroid_rule </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return the centroid rule on the unit tetrahedron. </p>
+<dl class="section return"><dt>Returns</dt><dd>A rule with point \((1/4,1/4,1/4)\) and weight \(1/6\), exact for all polynomials of total degree at most one. </dd></dl>
+
+</div>
+</div>
+<a id="ga9426f988117c4a031f7ca2a9a1f3192d" name="ga9426f988117c4a031f7ca2a9a1f3192d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga9426f988117c4a031f7ca2a9a1f3192d">&#9670;&#160;</a></span>make_tetrahedron_rule() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_tetrahedron_rule </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>requested_exactness</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>line_rule</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reuse one line rule in all three Duffy directions. </p>
+<p>Equivalent to make_tetrahedron_rule(requested_exactness, line_rule,
+line_rule, line_rule); all its contracts apply. For validated \(p\), make_gauss_legendre_rule(p + 2) gives the smallest repeated Gauss factor: \(n=\lfloor p/2\rfloor+2\) points and tetrahedron degree \(2n-3\). </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">requested_exactness</td><td>Minimum total degree \(p\in[0,253]\). </td></tr>
+    <tr><td class="paramname">line_rule</td><td>Line factor with \(1\leq n\leq128\) and \(e\geq p+2\). </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>Tetra rule with \(n^3\) samples and exactness \(e-2\). </dd></dl>
+
+</div>
+</div>
+<a id="ga9c9c976c51be5ba08d414c34c5556a7a" name="ga9c9c976c51be5ba08d414c34c5556a7a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga9c9c976c51be5ba08d414c34c5556a7a">&#9670;&#160;</a></span>make_tetrahedron_rule() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_tetrahedron_rule </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>requested_exactness</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>u_rule</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>v_rule</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>w_rule</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Build a Duffy quadrature rule on the unit tetrahedron \(x,y,z\ge0,\ x+y+z\le1\) from three line rules. </p>
+<p>Each input must be a nonempty <code>CellFamily::Line</code> rule with nodes in \([-1,1]\) and weights summing to 2 within roundoff. For each triple of nodes, apply \(t\mapsto(t+1)/2\) to get \((u,v,w)\) in the unit cube. If the original weights are \(a,b,c\), the mapped point and its weight are    </p><p class="formulaDsp">
+\[(x,y,z)=\bigl(u,(1-u)v,(1-u)(1-v)w\bigr),\qquad
+W=\frac{abc}{8}(1-u)^2(1-v).
+\]
+</p>
+<p> The three interval scalings give \(1/8\). The <a class="el" href="group___f_e___common_types.html#ga06361d870bf3939286138065bb85e311" title="Jacobian matrix type.">Jacobian</a> \((1-u)^2(1-v)\) adds two polynomial degrees in \(u\) and one in \(v\).</p>
+<p>Every request uses all node triples in input order ( \(w\) varies fastest), including repeated points and zero or negative weights. This also holds for degrees 0 and 1. Use <a class="el" href="#gabf2be0ad67aee8bc6a1c109f1ce03d06" title="Return the centroid rule on the unit tetrahedron.">make_tetrahedron_centroid_rule()</a> for the one-point rule.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">requested_exactness</td><td>Minimum total polynomial degree \(p\) (0 through 253). </td></tr>
+    <tr><td class="paramname">u_rule</td><td>First line rule, with exactness \(e_u\ge p+2\). </td></tr>
+    <tr><td class="paramname">v_rule</td><td>Second line rule, with exactness \(e_v\ge p+1\). </td></tr>
+    <tr><td class="paramname">w_rule</td><td>Third line rule, with exactness \(e_w\ge p\). </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>A rule with reported degree \(\min(e_u-2,e_v-1,e_w)\). The generator checks weight sums and trusts the declared input degrees. </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_invalid_argument_exception.html" title="An argument failed validation.">InvalidArgumentException</a></td><td>If an input violates these requirements or the product exceeds \(128^3\) points. </td></tr>
+    <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_convergence_exception.html" title="Iterative process failed to converge.">ConvergenceException</a></td><td>If a mapped weight is nonfinite or the weights do not sum to the tetrahedron volume \(1/6\) within roundoff. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section see"><dt>See also</dt><dd><a href="https://doi.org/10.1007/978-3-540-75199-1_62">Eibner and Melenk, Eqs. (3) and (4)</a> </dd></dl>
+
+</div>
+</div>
 <a id="ga1cd73259a6b9251c3039b7c9817f8bf0" name="ga1cd73259a6b9251c3039b7c9817f8bf0"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga1cd73259a6b9251c3039b7c9817f8bf0">&#9670;&#160;</a></span>make_triangle_centroid_rule()</h2>
 
@@ -450,7 +596,7 @@ Functions</h2></td></tr>
 \mathbf{x}_{ij}=(u_i,(1-u_i)v_j,0),\quad W_{ij}=a_i b_j(1-u_i)/4.
 \]
 </p>
-<p> Weights include the <a class="el" href="group___f_e___common_types.html#ga06361d870bf3939286138065bb85e311" title="Jacobian matrix type.">Jacobian</a> \(1-u\) and both interval scalings. Including the <a class="el" href="group___f_e___common_types.html#ga06361d870bf3939286138065bb85e311" title="Jacobian matrix type.">Jacobian</a>, \(x^a y^b\) becomes \(u^a(1-u)^{b+1}v^b\); total degree \(p\) therefore requires \(e_u\geq p+1\) and \(e_v\geq p\).</p>
+<p> Weights include both interval scalings and the <a class="el" href="group___f_e___common_types.html#ga06361d870bf3939286138065bb85e311" title="Jacobian matrix type.">Jacobian</a> \((1-\xi_i)/2\), which stays positive at interior nodes even when \(u_i\) rounds to one. Including the <a class="el" href="group___f_e___common_types.html#ga06361d870bf3939286138065bb85e311" title="Jacobian matrix type.">Jacobian</a>, \(x^a y^b\) becomes \(u^a(1-u)^{b+1}v^b\); total degree \(p\) therefore requires \(e_u\geq p+1\) and \(e_v\geq p\).</p>
 <p>Factors may come from different line generators and have different point counts; both are used as supplied. Select <a class="el" href="#ga1cd73259a6b9251c3039b7c9817f8bf0" title="Return the degree-one centroid rule: point , weight .">make_triangle_centroid_rule()</a> for the centroid. All samples are kept in input order (i outer, j inner), including duplicates and collapsed points. Signed/zero weights are allowed. Duffy rules are not permutation-symmetric triangle tables.</p>
 <p>Each rule requires \(|\sum w-M|\leq\tau\max(M,\sum|w|)\), with \(M=2\) for each line, \(M=1/2\) for the triangle, and \(\tau=256\epsilon\) for binary64 machine epsilon \(\epsilon\). Mapped points lie in the triangle up to rounding; no clipping or weight rescaling is performed.</p>
 <dl class="params"><dt>Parameters</dt><dd>
@@ -553,6 +699,34 @@ Functions</h2></td></tr>
 
 <p>Return the largest supported symmetric triangle exactness. </p>
 <dl class="section return"><dt>Returns</dt><dd>19. </dd></dl>
+
+</div>
+</div>
+<a id="ga30ce5bfa83409a7f4379b0081039469a" name="ga30ce5bfa83409a7f4379b0081039469a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga30ce5bfa83409a7f4379b0081039469a">&#9670;&#160;</a></span>max_tetrahedron_exactness()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int svmp::FE::quadrature::max_tetrahedron_exactness </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span><span class="mlabel constexpr">constexpr</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return the project bound on requested tetrahedron exactness. </p>
+<dl class="section return"><dt>Returns</dt><dd>253, permitting a 128-point Gauss factor. </dd></dl>
 
 </div>
 </div>

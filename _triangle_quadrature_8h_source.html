@@ -126,59 +126,60 @@ $(function() {
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="comment"> * u_i=(\xi_i+1)/2,\quad v_j=(\eta_j+1)/2,\quad</span></div>
 <div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="comment"> * \mathbf{x}_{ij}=(u_i,(1-u_i)v_j,0),\quad W_{ij}=a_i b_j(1-u_i)/4.</span></div>
 <div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="comment"> * @f]</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="comment"> * Weights include the Jacobian @f$1-u@f$ and both interval scalings.</span></div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="comment"> * Including the Jacobian, @f$x^a y^b@f$ becomes @f$u^a(1-u)^{b+1}v^b@f$;</span></div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="comment"> * total degree @f$p@f$ therefore requires @f$e_u\geq p+1@f$ and @f$e_v\geq p@f$.</span></div>
-<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment"> * Factors may come from different line generators and have different point</span></div>
-<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"> * counts; both are used as supplied. Select make_triangle_centroid_rule()</span></div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment"> * for the centroid. All samples are kept in input order (i outer, j inner),</span></div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment"> * including duplicates and collapsed points. Signed/zero weights are allowed.</span></div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment"> * Duffy rules are not permutation-symmetric triangle tables.</span></div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment"> * Each rule requires @f$|\sum w-M|\leq\tau\max(M,\sum|w|)@f$, with @f$M=2@f$</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"> * for each line, @f$M=1/2@f$ for the triangle, and @f$\tau=256\epsilon@f$ for</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * binary64 machine epsilon @f$\epsilon@f$. Mapped points lie in the triangle up</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * to rounding; no clipping or weight rescaling is performed.</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"> *        inclusive (see max_triangle_exactness()).</span></div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment"> * @param u_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted</span></div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment"> *        @f$e_u\geq p+1@f$.</span></div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="comment"> * @param v_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted</span></div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="comment"> *        @f$e_v\geq p@f$.</span></div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment"> * @return Owning Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and</span></div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment"> *         @f$n_u n_v@f$ samples.</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment"> * @throws InvalidArgumentException If the request or factors violate these</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="comment"> *         contracts, or @f$n_u n_v@f$ exceeds 16384; checked before product</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment"> *         allocation.</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="comment"> * @throws ConvergenceException If the mapped weights do not reproduce measure</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment"> *         @f$1/2@f$, for example after an overflowed product or when @p u_rule</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="comment"> *         does not integrate linear functions exactly.</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>[[nodiscard]] QuadratureRule <a class="code hl_function" href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">make_triangle_rule</a>(</div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    <span class="keywordtype">int</span> requested_exactness, <span class="keyword">const</span> QuadratureRule&amp; u_rule, <span class="keyword">const</span> QuadratureRule&amp; v_rule);</div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="comment"></span> </div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="comment">/**</span></div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="comment"> * @brief Reuse one line rule in both Duffy directions.</span></div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="comment"> * @details Equivalent to make_triangle_rule(requested_exactness, line_rule, line_rule),</span></div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="comment"> * with the same validation and sample-preservation contracts.</span></div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span><span class="comment"> * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],</span></div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span><span class="comment"> *        inclusive (see max_triangle_exactness()).</span></div>
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span><span class="comment"> * @param line_rule Canonical Line rule with @f$1\leq n\leq128@f$ points and</span></div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span><span class="comment"> *        trusted exactness @f$e\geq p+1@f$.</span></div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span><span class="comment"> * @return Owning Triangle rule with exactness @f$e-1@f$ and @f$n^2@f$ samples.</span></div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>[[nodiscard]] QuadratureRule <a class="code hl_function" href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">make_triangle_rule</a>(<span class="keywordtype">int</span> requested_exactness, <span class="keyword">const</span> QuadratureRule&amp; line_rule);</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span><span class="comment"></span> </div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span><span class="comment">/** @} */</span></div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span> </div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>} <span class="comment">// namespace svmp::FE::quadrature</span></div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span> </div>
-<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span><span class="preprocessor">#endif </span><span class="comment">// SVMP_FE_TRIANGLE_QUADRATURE_H</span></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="comment"> * Weights include both interval scalings and the Jacobian @f$(1-\xi_i)/2@f$,</span></div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="comment"> * which stays positive at interior nodes even when @f$u_i@f$ rounds to one.</span></div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="comment"> * Including the Jacobian, @f$x^a y^b@f$ becomes @f$u^a(1-u)^{b+1}v^b@f$;</span></div>
+<div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment"> * total degree @f$p@f$ therefore requires @f$e_u\geq p+1@f$ and @f$e_v\geq p@f$.</span></div>
+<div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"> * Factors may come from different line generators and have different point</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment"> * counts; both are used as supplied. Select make_triangle_centroid_rule()</span></div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment"> * for the centroid. All samples are kept in input order (i outer, j inner),</span></div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment"> * including duplicates and collapsed points. Signed/zero weights are allowed.</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"> * Duffy rules are not permutation-symmetric triangle tables.</span></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"> * Each rule requires @f$|\sum w-M|\leq\tau\max(M,\sum|w|)@f$, with @f$M=2@f$</span></div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * for each line, @f$M=1/2@f$ for the triangle, and @f$\tau=256\epsilon@f$ for</span></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * binary64 machine epsilon @f$\epsilon@f$. Mapped points lie in the triangle up</span></div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> * to rounding; no clipping or weight rescaling is performed.</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"> * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],</span></div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment"> *        inclusive (see max_triangle_exactness()).</span></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment"> * @param u_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted</span></div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="comment"> *        @f$e_u\geq p+1@f$.</span></div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="comment"> * @param v_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted</span></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment"> *        @f$e_v\geq p@f$.</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment"> * @return Owning Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment"> *         @f$n_u n_v@f$ samples.</span></div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="comment"> * @throws InvalidArgumentException If the request or factors violate these</span></div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment"> *         contracts, or @f$n_u n_v@f$ exceeds 16384; checked before product</span></div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="comment"> *         allocation.</span></div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment"> * @throws ConvergenceException If the mapped weights do not reproduce measure</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="comment"> *         @f$1/2@f$, for example after an overflowed product or when @p u_rule</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment"> *         does not integrate linear functions exactly.</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>[[nodiscard]] QuadratureRule <a class="code hl_function" href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">make_triangle_rule</a>(</div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="keywordtype">int</span> requested_exactness, <span class="keyword">const</span> QuadratureRule&amp; u_rule, <span class="keyword">const</span> QuadratureRule&amp; v_rule);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="comment"></span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="comment">/**</span></div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span><span class="comment"> * @brief Reuse one line rule in both Duffy directions.</span></div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span><span class="comment"> * @details Equivalent to make_triangle_rule(requested_exactness, line_rule, line_rule),</span></div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span><span class="comment"> * with the same validation and sample-preservation contracts.</span></div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span><span class="comment"> * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],</span></div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span><span class="comment"> *        inclusive (see max_triangle_exactness()).</span></div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span><span class="comment"> * @param line_rule Canonical Line rule with @f$1\leq n\leq128@f$ points and</span></div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span><span class="comment"> *        trusted exactness @f$e\geq p+1@f$.</span></div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="comment"> * @return Owning Triangle rule with exactness @f$e-1@f$ and @f$n^2@f$ samples.</span></div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>[[nodiscard]] QuadratureRule <a class="code hl_function" href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">make_triangle_rule</a>(<span class="keywordtype">int</span> requested_exactness, <span class="keyword">const</span> QuadratureRule&amp; line_rule);</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span><span class="comment"></span> </div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span><span class="comment">/** @} */</span></div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span> </div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>} <span class="comment">// namespace svmp::FE::quadrature</span></div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span> </div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span><span class="preprocessor">#endif </span><span class="comment">// SVMP_FE_TRIANGLE_QUADRATURE_H</span></div>
 <div class="ttc" id="a_quadrature_rule_8h_html"><div class="ttname"><a href="_quadrature_rule_8h.html">QuadratureRule.h</a></div><div class="ttdoc">Value type for reference-space quadrature rules.</div></div>
-<div class="ttc" id="agroup___f_e___quadrature_html_ga1cd73259a6b9251c3039b7c9817f8bf0"><div class="ttname"><a href="group___f_e___quadrature.html#ga1cd73259a6b9251c3039b7c9817f8bf0">svmp::FE::quadrature::make_triangle_centroid_rule</a></div><div class="ttdeci">QuadratureRule make_triangle_centroid_rule()</div><div class="ttdoc">Return the degree-one centroid rule: point , weight .</div><div class="ttdef"><b>Definition</b> TriangleQuadrature.cpp:71</div></div>
-<div class="ttc" id="agroup___f_e___quadrature_html_gaad730f62654b0ad6bbd2d649087b3a5e"><div class="ttname"><a href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">svmp::FE::quadrature::make_triangle_rule</a></div><div class="ttdeci">QuadratureRule make_triangle_rule(int requested_exactness, const QuadratureRule &amp;u_rule, const QuadratureRule &amp;v_rule)</div><div class="ttdoc">Compose two canonical line rules into a Duffy triangle rule.</div><div class="ttdef"><b>Definition</b> TriangleQuadrature.cpp:76</div></div>
+<div class="ttc" id="agroup___f_e___quadrature_html_ga1cd73259a6b9251c3039b7c9817f8bf0"><div class="ttname"><a href="group___f_e___quadrature.html#ga1cd73259a6b9251c3039b7c9817f8bf0">svmp::FE::quadrature::make_triangle_centroid_rule</a></div><div class="ttdeci">QuadratureRule make_triangle_centroid_rule()</div><div class="ttdoc">Return the degree-one centroid rule: point , weight .</div><div class="ttdef"><b>Definition</b> TriangleQuadrature.cpp:28</div></div>
+<div class="ttc" id="agroup___f_e___quadrature_html_gaad730f62654b0ad6bbd2d649087b3a5e"><div class="ttname"><a href="group___f_e___quadrature.html#gaad730f62654b0ad6bbd2d649087b3a5e">svmp::FE::quadrature::make_triangle_rule</a></div><div class="ttdeci">QuadratureRule make_triangle_rule(int requested_exactness, const QuadratureRule &amp;u_rule, const QuadratureRule &amp;v_rule)</div><div class="ttdoc">Compose two canonical line rules into a Duffy triangle rule.</div><div class="ttdef"><b>Definition</b> TriangleQuadrature.cpp:33</div></div>
 <div class="ttc" id="agroup___f_e___quadrature_html_gaebb9d6448dd5086d9c4da139dbbdf9bd"><div class="ttname"><a href="group___f_e___quadrature.html#gaebb9d6448dd5086d9c4da139dbbdf9bd">svmp::FE::quadrature::max_triangle_exactness</a></div><div class="ttdeci">constexpr int max_triangle_exactness() noexcept</div><div class="ttdoc">Return the project bound on requested triangle exactness.</div><div class="ttdef"><b>Definition</b> TriangleQuadrature.h:25</div></div>
 </div><!-- fragment --></div><!-- contents -->
 <!-- start footer part -->

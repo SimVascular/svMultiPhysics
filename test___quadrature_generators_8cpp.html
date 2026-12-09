@@ -117,16 +117,15 @@ $(function() {
 <code>#include &quot;<a class="el" href="_quadrature_rule_8h_source.html">FE/Quadrature/QuadratureRule.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="_symmetric_triangle_quadrature_8h_source.html">FE/Quadrature/SymmetricTriangleQuadrature.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="_triangle_quadrature_8h_source.html">FE/Quadrature/TriangleQuadrature.h</a>&quot;</code><br />
+<code>#include &quot;QuadratureTestHelpers.h&quot;</code><br />
 <code>#include &quot;ReferenceMonomialIntegrals.h&quot;</code><br />
 <code>#include &lt;algorithm&gt;</code><br />
 <code>#include &lt;array&gt;</code><br />
 <code>#include &lt;cmath&gt;</code><br />
 <code>#include &lt;cstddef&gt;</code><br />
-<code>#include &lt;exception&gt;</code><br />
 <code>#include &lt;limits&gt;</code><br />
 <code>#include &lt;optional&gt;</code><br />
 <code>#include &lt;span&gt;</code><br />
-<code>#include &lt;stdexcept&gt;</code><br />
 <code>#include &lt;string_view&gt;</code><br />
 <code>#include &lt;type_traits&gt;</code><br />
 <code>#include &lt;utility&gt;</code><br />
@@ -134,7 +133,7 @@ $(function() {
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for test_QuadratureGenerators.cpp:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="test___quadrature_generators_8cpp__incl.svg" width="2932" height="427"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="test___quadrature_generators_8cpp__incl.svg" width="2978" height="427"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
@@ -169,6 +168,8 @@ Functions</h2></td></tr>
 &#160;</td><td class="memItemRight" valign="bottom"><b>TEST</b> (TriangleDuffyImplementation, BoundsTheProductForUnequalFactorSizes)</td></tr>
 <tr class="memitem:a5a26b7c59c185d29bac468a458dbb046" id="r_a5a26b7c59c185d29bac468a458dbb046"><td class="memItemLeft" align="right" valign="top"><a id="a5a26b7c59c185d29bac468a458dbb046" name="a5a26b7c59c185d29bac468a458dbb046"></a>
 &#160;</td><td class="memItemRight" valign="bottom"><b>TEST</b> (TriangleDuffyImplementation, PreservesSignedZeroAndDuplicateSamples)</td></tr>
+<tr class="memitem:a015431d57fbe5f1ddf86c96ecedac737" id="r_a015431d57fbe5f1ddf86c96ecedac737"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a015431d57fbe5f1ddf86c96ecedac737">TEST</a> (TriangleDuffyImplementation, KeepsInteriorSamplesNextToTheCollapsedEdge)</td></tr>
+<tr class="memitem:a88e4348bfd66c2d3140b4ed4215a3c8e" id="r_a88e4348bfd66c2d3140b4ed4215a3c8e"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a88e4348bfd66c2d3140b4ed4215a3c8e">TEST</a> (TriangleDuffyImplementation, PreservesSignedProductsAcrossIntermediateUnderflow)</td></tr>
 <tr class="memitem:aa80afb82f0f8d759fd9f107f005200bd" id="r_aa80afb82f0f8d759fd9f107f005200bd"><td class="memItemLeft" align="right" valign="top"><a id="aa80afb82f0f8d759fd9f107f005200bd" name="aa80afb82f0f8d759fd9f107f005200bd"></a>
 &#160;</td><td class="memItemRight" valign="bottom"><b>TEST</b> (TriangleDuffyImplementation, AcceptsFiniteProductsWithLargeSignedWeights)</td></tr>
 <tr class="memitem:a261d6f48298fd65a4e027513ce350eea" id="r_a261d6f48298fd65a4e027513ce350eea"><td class="memItemLeft" align="right" valign="top"><a id="a261d6f48298fd65a4e027513ce350eea" name="a261d6f48298fd65a4e027513ce350eea"></a>
@@ -198,7 +199,7 @@ Functions</h2></td></tr>
 <div class="textblock"><p>Tests for line and triangle quadrature generators. </p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
 <a id="aa39090d6d55479c3040e33cfdccae49b" name="aa39090d6d55479c3040e33cfdccae49b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa39090d6d55479c3040e33cfdccae49b">&#9670;&#160;</a></span>TEST() <span class="overload">[1/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#aa39090d6d55479c3040e33cfdccae49b">&#9670;&#160;</a></span>TEST() <span class="overload">[1/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -220,7 +221,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="a9c56a18eab0cb77260ab7c7b0c7d47f3" name="a9c56a18eab0cb77260ab7c7b0c7d47f3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9c56a18eab0cb77260ab7c7b0c7d47f3">&#9670;&#160;</a></span>TEST() <span class="overload">[2/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a9c56a18eab0cb77260ab7c7b0c7d47f3">&#9670;&#160;</a></span>TEST() <span class="overload">[2/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -242,7 +243,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="a12b836606648f5898006f37c14d36f9e" name="a12b836606648f5898006f37c14d36f9e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a12b836606648f5898006f37c14d36f9e">&#9670;&#160;</a></span>TEST() <span class="overload">[3/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a12b836606648f5898006f37c14d36f9e">&#9670;&#160;</a></span>TEST() <span class="overload">[3/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -264,7 +265,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="a0ddcde9157e5091abafb5e1dd9479877" name="a0ddcde9157e5091abafb5e1dd9479877"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0ddcde9157e5091abafb5e1dd9479877">&#9670;&#160;</a></span>TEST() <span class="overload">[4/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ddcde9157e5091abafb5e1dd9479877">&#9670;&#160;</a></span>TEST() <span class="overload">[4/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -286,7 +287,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="ac94b27c2a7e8e18880efa8c59ecb7b2f" name="ac94b27c2a7e8e18880efa8c59ecb7b2f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac94b27c2a7e8e18880efa8c59ecb7b2f">&#9670;&#160;</a></span>TEST() <span class="overload">[5/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ac94b27c2a7e8e18880efa8c59ecb7b2f">&#9670;&#160;</a></span>TEST() <span class="overload">[5/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -308,7 +309,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="ae4b4268d8b033390711008555aaa93cb" name="ae4b4268d8b033390711008555aaa93cb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae4b4268d8b033390711008555aaa93cb">&#9670;&#160;</a></span>TEST() <span class="overload">[6/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ae4b4268d8b033390711008555aaa93cb">&#9670;&#160;</a></span>TEST() <span class="overload">[6/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -330,7 +331,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="a2dbef5c373bbdee2b8edabe29539c64a" name="a2dbef5c373bbdee2b8edabe29539c64a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a2dbef5c373bbdee2b8edabe29539c64a">&#9670;&#160;</a></span>TEST() <span class="overload">[7/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a2dbef5c373bbdee2b8edabe29539c64a">&#9670;&#160;</a></span>TEST() <span class="overload">[7/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -352,7 +353,7 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a id="a9e03bab6894bc87b9469bf17b58334de" name="a9e03bab6894bc87b9469bf17b58334de"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9e03bab6894bc87b9469bf17b58334de">&#9670;&#160;</a></span>TEST() <span class="overload">[8/8]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a9e03bab6894bc87b9469bf17b58334de">&#9670;&#160;</a></span>TEST() <span class="overload">[8/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -370,6 +371,50 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <dl class="test"><dt><b><a class="el" href="test.html#_test000001">Test</a></b></dt><dd>QuadratureGeneratorTestSupport.ExercisesSharedLineRuleChecks exercises the analytic moments, metadata, invariants, and exception-message helpers against explicit interior and endpoint-inclusive line rules. </dd></dl>
+
+</div>
+</div>
+<a id="a015431d57fbe5f1ddf86c96ecedac737" name="a015431d57fbe5f1ddf86c96ecedac737"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a015431d57fbe5f1ddf86c96ecedac737">&#9670;&#160;</a></span>TEST() <span class="overload">[9/10]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">TEST </td>
+          <td>(</td>
+          <td class="paramtype">TriangleDuffyImplementation</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">KeepsInteriorSamplesNextToTheCollapsedEdge</td>          <td class="paramname"><span class="paramname"><em></em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<dl class="test"><dt><b><a class="el" href="test.html#_test000009">Test</a></b></dt><dd>The line node immediately below one maps to a positive transverse coordinate and weight. </dd></dl>
+
+</div>
+</div>
+<a id="a88e4348bfd66c2d3140b4ed4215a3c8e" name="a88e4348bfd66c2d3140b4ed4215a3c8e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88e4348bfd66c2d3140b4ed4215a3c8e">&#9670;&#160;</a></span>TEST() <span class="overload">[10/10]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">TEST </td>
+          <td>(</td>
+          <td class="paramtype">TriangleDuffyImplementation</td>          <td class="paramname"><span class="paramname"><em></em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">PreservesSignedProductsAcrossIntermediateUnderflow</td>          <td class="paramname"><span class="paramname"><em></em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<dl class="test"><dt><b><a class="el" href="test.html#_test000010">Test</a></b></dt><dd>Signed weights recover after partial underflow and retain their sign on final underflow. </dd></dl>
 
 </div>
 </div>

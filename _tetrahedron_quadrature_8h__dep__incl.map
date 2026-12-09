@@ -1,0 +1,5 @@
+<map id="solver/FE/Quadrature/TetrahedronQuadrature.h" name="solver/FE/Quadrature/TetrahedronQuadrature.h">
+<area shape="rect" id="Node000001" title="Centroid and bounded Duffy quadrature on the unit right tetrahedron." alt="" coords="13,5,200,50"/>
+<area shape="rect" id="Node000002" href="$_tetrahedron_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into tetrahedron rules." alt="" coords="5,98,208,143"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="108,64,109,99,104,97,105,68"/>
+</map>

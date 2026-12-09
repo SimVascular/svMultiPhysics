@@ -119,7 +119,7 @@ Include dependency graph for test_precond_rcs.cpp:</div>
 </div>
 </div><a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Matrix regression test for FSILS row and column scaling (RCS). </p>
-<dl class="test"><dt><b><a class="el" href="test.html#_test000009">Test</a></b></dt><dd>RcsPreconditioner.PreservesConstrainedSystem verifies that precond::precond_rcs preserves a Dirichlet-constrained system and its solution.</dd></dl>
+<dl class="test"><dt><b><a class="el" href="test.html#_test000011">Test</a></b></dt><dd>RcsPreconditioner.PreservesConstrainedSystem verifies that precond::precond_rcs preserves a Dirichlet-constrained system and its solution.</dd></dl>
 <dl class="section user"><dt>Setup and coverage</dt><dd>A serial, three-node block tridiagonal matrix is stored in dense and FSILS formats. The exact solution is zero at fixed components and <span class="tt">row + 1</span> elsewhere; <span class="tt">b = A * exact</span> supplies the reference right-hand side. The 75 cases combine <span class="tt">(dof, scale, boundary)</span>:<ul>
 <li>Block sizes 1&ndash;5 exercise specialized and general scaling paths.</li>
 <li>Scales <span class="tt">1</span>, <span class="tt">1e-11</span>, <span class="tt">1e-15</span>, <span class="tt">1e-17</span>, and <span class="tt">1e-20</span> expose diagonal cancellation in the former update <span class="tt">(a - 1) + 1</span>.</li>

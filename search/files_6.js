@@ -9,7 +9,9 @@ var searchData=
   ['test_5fionic_5fttp_2ecpp_6',['test_ionic_ttp.cpp',['../test__ionic__ttp_8cpp.html',1,'']]],
   ['test_5fprecond_5frcs_2ecpp_7',['test_precond_rcs.cpp',['../test__precond__rcs_8cpp.html',1,'']]],
   ['test_5fquadraturegenerators_2ecpp_8',['test_QuadratureGenerators.cpp',['../test___quadrature_generators_8cpp.html',1,'']]],
-  ['trianglequadrature_2ecpp_9',['TriangleQuadrature.cpp',['../_triangle_quadrature_8cpp.html',1,'']]],
-  ['trianglequadrature_2eh_10',['TriangleQuadrature.h',['../_triangle_quadrature_8h.html',1,'']]],
-  ['types_2eh_11',['Types.h',['../_types_8h.html',1,'']]]
+  ['tetrahedronquadrature_2ecpp_9',['TetrahedronQuadrature.cpp',['../_tetrahedron_quadrature_8cpp.html',1,'']]],
+  ['tetrahedronquadrature_2eh_10',['TetrahedronQuadrature.h',['../_tetrahedron_quadrature_8h.html',1,'']]],
+  ['trianglequadrature_2ecpp_11',['TriangleQuadrature.cpp',['../_triangle_quadrature_8cpp.html',1,'']]],
+  ['trianglequadrature_2eh_12',['TriangleQuadrature.h',['../_triangle_quadrature_8h.html',1,'']]],
+  ['types_2eh_13',['Types.h',['../_types_8h.html',1,'']]]
 ];
