@@ -86,7 +86,6 @@ C++ functions are defined within a `namespace` defined for each Fortran file. Fo
                - [<b>set_3d_element_props\[mesh.eNoN\](mesh)</b>](#set_3d_element_props) - Set element properties based on the number of element nodes
                - [<b>get_gip(simulation, mesh)</b>](#get_gip_mesh) - Set mesh w and xi arrays used for Gauss integration
                - [<b>get_gnn(simulation, g, mesh)</b>](#get_gnn_mesh) - Create mesh N and Nx shape function arrays for each Gaus point g
-               - [<b>get_nn_bnds(simulation, mesh)</b>](#get_nn_bnds_mesh) - Create bounds on Gauss integration points and shape functions
              - [<i>read_msh_ns::</i><b>check_ien(simulation, mesh)</b>](#read_msh_ns_check_ien) - Check/change the mesh connectivity and node ordering 
                - [<b>check_element_conn\[eType\](mesh)</b>](#check_element_conn)
              - [<i>vtk_xml::</i><b>read_vtp(face_path, face)</b>](#vtk_xml_read_vtp) - Read a face nodal coordinates and element connectivity from a .vtp file
@@ -439,7 +438,6 @@ Set mesh variables for the input element type.
 - `set_3d_element_props[mesh.eNoN](mesh)` - Set element properties based on the number of element nodes
 - `get_gip(simulation, mesh)` - Set mesh `w` and `xi` arrays used for Gauss integration
 - `get_gnn(simulation, g, mesh)` - Create mesh `N` and `Nx` shape function arrays for each Gaus point `g`
-- `get_nn_bnds(simulation, mesh)` - Create bounds on Gauss integration points and shape functions
 
 
 <!-- ==================== -->
@@ -477,17 +475,6 @@ Set mesh `w` and `xi` arrays used for Gauss integration.
 Create mesh `N` and `Nx` shape function arrays for a Gauss point `gaus_pt`.
 
 - set_element_shape_data[mesh.eType](g, mesh);
-
-<!-- =========== -->
-<!-- get_nn_bnds -->
-<!-- =========== -->
-
-<h2 id="get_nn_bnds_mesh"> nn::get_nn_bnds(Simulation* simulation, mshType& mesh) </h2>
-
-[nn.cpp](https://github.com/ktbolt/svFSI/blob/Implement-svFSI-using-cpp_19/Code/Source/svFSI_cinterface/nn.cpp)
-
-Create bounds on Gauss integration points and shape functions. Replicates Fortran `SUBROUTINE GETNNBNDSlM%eType, lM%eNoN, lM%xib, lM%Nb)`.
-
 
 <!-- ========= -->
 <!-- check_ien -->
