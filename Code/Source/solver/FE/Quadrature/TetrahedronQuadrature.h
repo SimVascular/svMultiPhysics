@@ -77,7 +77,7 @@ namespace svmp::FE::quadrature {
  * @f$n=\lfloor p/2\rfloor+2@f$ points and tetrahedron degree @f$2n-3@f$.
  * @param requested_exactness Minimum total degree @f$p\in[0,253]@f$.
  * @param line_rule Line factor with @f$1\leq n\leq128@f$ and @f$e\geq p+2@f$.
- * @return Owning Tetra rule with @f$n^3@f$ samples and exactness @f$e-2@f$.
+ * @return Tetra rule with @f$n^3@f$ samples and exactness @f$e-2@f$.
  */
 [[nodiscard]] QuadratureRule make_tetrahedron_rule(
     int requested_exactness, const QuadratureRule& line_rule);
