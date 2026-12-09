@@ -38,7 +38,7 @@ namespace svmp::FE::quadrature {
  * @brief Build a Duffy quadrature rule on the unit tetrahedron
  *        @f$x,y,z\ge0,\ x+y+z\le1@f$ from three line rules.
  *
- * Each input is a nonempty @c CellFamily::Line rule with nodes in @f$[-1,1]@f$
+ * Each input must be a nonempty @c CellFamily::Line rule with nodes in @f$[-1,1]@f$
  * and weights summing to 2 within roundoff. For each triple of nodes, apply
  * @f$t\mapsto(t+1)/2@f$ to get @f$(u,v,w)@f$ in the unit cube. If the
  * original weights are @f$a,b,c@f$, the mapped point and its weight are
