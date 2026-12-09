@@ -25,7 +25,7 @@ inline std::pair<double, double> to_unit_interval(double line_node)
     return {(1.0 + line_node) / 2.0, (1.0 - line_node) / 2.0};
 }
 
-// Return true when two nonzero factors produce a zero or subnormal product.
+// Return true when the product of two nonzero factors underflows to zero or a subnormal.
 // In that case, use scaled_product on the original factors to compute the final weight.
 inline bool needs_scaled_product(double product, double left, double right)
 {
