@@ -54,9 +54,7 @@ QuadratureRule make_triangle_rule(
     std::vector<QuadPoint> points(n_u * n_v, QuadPoint::Zero());
     std::vector<double> weights(points.size());
     for (std::size_t i = 0; i < n_u; ++i) {
-        const double xi = u_rule.point(i)[0];
-        const double u = (1.0 + xi) / 2.0;
-        const double remaining = detail::unit_interval_complement(xi);
+        const auto [u, remaining] = detail::to_unit_interval(u_rule.point(i)[0]);
         // Two interval factors of 1/2 and the Duffy Jacobian (1-u).
         const double u_weight = u_rule.weight(i);
         const double u_scale = remaining / 4.0;

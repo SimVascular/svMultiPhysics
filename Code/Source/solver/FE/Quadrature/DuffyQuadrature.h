@@ -11,17 +11,18 @@
 #include <initializer_list>
 #include <limits>
 #include <span>
+#include <utility>
 
 // Internal helpers shared by the triangle and tetrahedron Duffy generators.
 namespace svmp::FE::quadrature::detail {
 
 /** @cond INTERNAL */
 
-// Return 1 - u for u = (1 + line_node) / 2, where line_node is in [-1,1].
+// Map line_node in [-1,1] to u = (1 + line_node) / 2 and 1 - u = (1 - line_node) / 2.
 // Using the original node preserves the distance to the endpoint even when u rounds to 1.
-inline double unit_interval_complement(double line_node)
+inline std::pair<double, double> to_unit_interval(double line_node)
 {
-    return (1.0 - line_node) / 2.0;
+    return {(1.0 + line_node) / 2.0, (1.0 - line_node) / 2.0};
 }
 
 // Return true when two nonzero factors produce a zero or subnormal product.

@@ -59,17 +59,13 @@ QuadratureRule make_tetrahedron_rule(
     std::vector<QuadPoint> points(n_u * n_v * n_w, QuadPoint::Zero());
     std::vector<double> weights(points.size());
     for (std::size_t i = 0; i < n_u; ++i) {
-        const double xi = u_rule.point(i)[0];
-        const double u = (1.0 + xi) / 2.0;
-        const double remaining_u = detail::unit_interval_complement(xi);
+        const auto [u, remaining_u] = detail::to_unit_interval(u_rule.point(i)[0]);
         const double u_weight = u_rule.weight(i);
         const double u_scale = remaining_u * remaining_u / 8.0;
         const double outer_weight = u_weight * u_scale;
         const bool scale_outer = detail::needs_scaled_product(outer_weight, u_weight, u_scale);
         for (std::size_t j = 0; j < n_v; ++j) {
-            const double eta = v_rule.point(j)[0];
-            const double v = (1.0 + eta) / 2.0;
-            const double remaining_v = detail::unit_interval_complement(eta);
+            const auto [v, remaining_v] = detail::to_unit_interval(v_rule.point(j)[0]);
             const double v_weight = v_rule.weight(j);
             const double weighted_v = v_weight * remaining_v;
             const double middle_weight = outer_weight * weighted_v;
