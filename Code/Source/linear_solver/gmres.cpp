@@ -11,6 +11,7 @@
 #include "fsils_api.hpp"
 
 #include "add_bc_mul.h"
+#include "bcast.h"
 #include "dot.h"
 #include "norm.h"
 #include "omp_la.h"
@@ -27,37 +28,14 @@ namespace gmres {
 namespace {
 
 /// @brief Orthogonalize the newest Krylov vector against the preceding ones,
-/// for one unknown per node.
-///
-/// Applies modified Gram-Schmidt to u(:,i+1), filling column 'i' of the
-/// Hessenberg matrix and normalizing u(:,i+1) in place.
-///
-/// @param[in] lhs FSILS left-hand side structure, used for its communicator.
-/// @param[in] nNo Number of nodes stored on this process, ghost nodes included.
-/// @param[in] mynNo Number of nodes owned by this process.
-/// @param[in] i Index of the current Arnoldi step.
-/// @param[in,out] u Krylov basis. Column i+1 holds the vector to orthogonalize
-///   and is overwritten with the new orthonormal basis vector.
-/// @param[in,out] h Hessenberg matrix. Column 'i' is overwritten.
-void orthogonalize_s(fsi_linear_solver::FSILS_lhsType &lhs, const int nNo,
-                     const int mynNo, const int i, Array<double> &u,
-                     Array<double> &h) {
-  auto w = u.rcol(i + 1);
-
-  for (int j = 0; j <= i; j++) {
-    h(j, i) = dot::fsils_dot_s(mynNo, lhs.commu, u.rcol(j), w);
-    omp_la::omp_sum_s(nNo, -h(j, i), w, u.rcol(j));
-  }
-
-  h(i + 1, i) = norm::fsi_ls_norms(mynNo, lhs.commu, w);
-  omp_la::omp_mul_s(nNo, 1.0 / h(i + 1, i), w);
-}
-
-/// @brief Orthogonalize the newest Krylov vector against the preceding ones,
 /// for 'dof' unknowns per node.
 ///
 /// Applies modified Gram-Schmidt to u(:,:,i+1), filling column 'i' of the
 /// Hessenberg matrix and normalizing u(:,:,i+1) in place.
+///
+/// For up to four unknowns per node, each update also sums the next dot
+/// product, or the squared norm, over the owned nodes in the same order as
+/// before, so u(:,:,i+1) is read once per projection with identical results.
 ///
 /// @param[in] lhs FSILS left-hand side structure, used for its communicator.
 /// @param[in] dof Number of unknowns per node.
@@ -72,12 +50,34 @@ void orthogonalize_v(fsi_linear_solver::FSILS_lhsType &lhs, const int dof,
                      Array3<double> &u, Array<double> &h) {
   auto w = u.rslice(i + 1);
 
-  for (int j = 0; j <= i; j++) {
-    h(j, i) = dot::fsils_dot_v(dof, mynNo, lhs.commu, u.rslice(j), w);
-    omp_la::omp_sum_v(dof, nNo, -h(j, i), w, u.rslice(j));
+  if (dof > 4) {
+    for (int j = 0; j <= i; j++) {
+      h(j, i) = dot::fsils_dot_v(dof, mynNo, lhs.commu, u.rslice(j), w);
+      omp_la::omp_sum_v(dof, nNo, -h(j, i), w, u.rslice(j));
+    }
+    h(i + 1, i) = norm::fsi_ls_normv(dof, mynNo, lhs.commu, w);
+  } else {
+    double *w_data = w.data();
+    h(0, i) = dot::fsils_dot_v(dof, mynNo, lhs.commu, u.rslice(0), w);
+    for (int j = 0; j <= i; j++) {
+      const double r = -h(j, i);
+      const double *u_j = u.slice_data(j);
+      const double *u_next = j < i ? u.slice_data(j + 1) : w_data;
+      double sum = 0.0;
+      for (int k = 0; k < dof * mynNo; k++) {
+        w_data[k] = w_data[k] + r * u_j[k];
+        sum = sum + u_next[k] * w_data[k];
+      }
+      for (int k = dof * mynNo; k < dof * nNo; k++) {
+        w_data[k] = w_data[k] + r * u_j[k];
+      }
+      // 'sum' is not passed by reference, so it can stay in a register.
+      h(j + 1, i) = sum;
+      bcast::fsils_bcast(h(j + 1, i), lhs.commu); // Sums over processes.
+    }
+    h(i + 1, i) = sqrt(h(i + 1, i));
   }
 
-  h(i + 1, i) = norm::fsi_ls_normv(dof, mynNo, lhs.commu, w);
   omp_la::omp_mul_v(dof, nNo, 1.0 / h(i + 1, i), w);
 }
 
@@ -358,7 +358,7 @@ void gmres_s(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
       auto u_col_1 = u.rcol(i+1);
       spar_mul::fsils_spar_mul_ss(lhs, lhs.rowPtr, lhs.colPtr, Val, u_col, u_col_1);
 
-      orthogonalize_s(lhs, nNo, mynNo, i, u, h);
+      orthogonalize_v(lhs, 1, nNo, mynNo, i, ls.u, h); // 'u' views ls.u.
 
       for (int j = 0; j <= i-1; j++) {
         double tmp = c(j)*h(j,i) + s(j)*h(j+1,i);
