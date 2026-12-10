@@ -109,7 +109,7 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
   //
   switch (ls.LS_type) {
     case LinearSolverType::LS_TYPE_NS:
-      ns_solver::ns_solver(lhs, ls, dof, Val, R);
+      ns_solver::ns_solver(lhs, ls, dof, Val, R, prec != PreconditionerType::PREC_RCS);
     break;
 
     case LinearSolverType::LS_TYPE_GMRES:

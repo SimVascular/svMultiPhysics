@@ -273,6 +273,14 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
   // Now post-multipling K by W: K = K*W
   pos_mul(rowPtr, colPtr, lhs.nNo, lhs.nnz, dof, Val, W);
 
+  scale_coupled_faces(lhs, dof, W, W);
+}
+
+/// @brief Scale the vectors of the coupled faces as the matrix is scaled,
+/// Wr*K*Wc: the unit pressure load by Wr and the flow rate derivative by Wc.
+//
+void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, const Array<double>& Wr, const Array<double>& Wc)
+{
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
     auto& face = lhs.face[faIn];
 
@@ -280,14 +288,14 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * W(i,Ac);
+          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * Wr(i,Ac);
         }
       }
 
       for (int a = 0; a < face.flowrate_derivative.ncols(); a++) {
         int Ac = face.flowrate_derivative_node_indices(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * W(i,Ac);
+          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * Wc(i,Ac);
         }
       }
     }
@@ -345,6 +353,7 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   Wr = Wr - 0.5;
   Wr = Wr / abs(Wr);
   Wr = (Wr + abs(Wr)) * 0.5;
+  const Array<double> free_mask = Wr;
 
   // Kill the row and column corresponding to Dirichlet BC
   //
@@ -537,6 +546,9 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
 
   // Multipling R with Wr: R = Wr*R
   R = W1 * R;
+
+  // As in precond_diag, the Dirichlet components of the face vectors are zero.
+  scale_coupled_faces(lhs, dof, free_mask * W1, free_mask * W2);
 }
 
 //---------
