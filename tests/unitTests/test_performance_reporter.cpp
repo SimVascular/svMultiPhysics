@@ -11,12 +11,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
 
 namespace {
+
+using namespace std::chrono_literals;
 
 class MpiSession {
 public:
@@ -79,12 +82,11 @@ std::string report_row(const std::string& report, const std::string& label)
 
 TEST(SimulationTimings, RecordsScopedTimeAndCounters)
 {
-  (void)mpi_session();
   SimulationTimings timings;
   const auto before = timings.snapshot();
-  EXPECT_EQ(before.seconds[static_cast<std::size_t>(SimulationTimings::Phase::assembly)], 0.0);
+  EXPECT_EQ(before.seconds[static_cast<std::size_t>(SimulationTimings::Phase::assembly)], 0s);
   EXPECT_EQ(before.time_steps, 0u);
-  EXPECT_GT(before.started_at, 0);
+  EXPECT_GT(before.started_at, std::chrono::system_clock::from_time_t(0));
 
   timings.count_time_step();
   timings.count_newton_iteration();
@@ -96,11 +98,11 @@ TEST(SimulationTimings, RecordsScopedTimeAndCounters)
   }
   const auto first = timings.snapshot();
   const auto assembly = static_cast<std::size_t>(SimulationTimings::Phase::assembly);
-  EXPECT_GT(first.seconds[assembly], 0.0);
+  EXPECT_GT(first.seconds[assembly], 0s);
   EXPECT_EQ(first.time_steps, 1u);
   EXPECT_EQ(first.newton_iterations, 2u);
   EXPECT_EQ(first.linear_solves, 1u);
-  EXPECT_EQ(first.seconds[static_cast<std::size_t>(SimulationTimings::Phase::output)], 0.0);
+  EXPECT_EQ(first.seconds[static_cast<std::size_t>(SimulationTimings::Phase::output)], 0s);
   EXPECT_EQ(first.started_at, before.started_at);
 
   {
@@ -108,6 +110,33 @@ TEST(SimulationTimings, RecordsScopedTimeAndCounters)
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
   }
   EXPECT_GT(timings.snapshot().seconds[assembly], first.seconds[assembly]);
+}
+
+TEST(SimulationTimings, AttributesAssemblyAndSolvesByEquation)
+{
+  using Phase = SimulationTimings::Phase;
+  SimulationTimings timings;
+  timings.set_equations({"EP", "ST"});
+  {
+    SimulationTimings::Scope scope(timings, Phase::assembly, 0);
+    std::this_thread::sleep_for(2ms);
+  }
+  {
+    SimulationTimings::Scope scope(timings, Phase::linear_solve, 1);
+    std::this_thread::sleep_for(2ms);
+  }
+
+  timings.set_equations({"EP", "ST"});
+  const auto snapshot = timings.snapshot();
+  ASSERT_EQ(snapshot.equations.size(), 2u);
+  EXPECT_GT(snapshot.equations[0].assembly, 0s);
+  EXPECT_EQ(snapshot.equations[0].linear_solve, 0s);
+  EXPECT_EQ(snapshot.equations[1].assembly, 0s);
+  EXPECT_GT(snapshot.equations[1].linear_solve, 0s);
+  EXPECT_EQ(snapshot.seconds[static_cast<std::size_t>(Phase::assembly)],
+            snapshot.equations[0].assembly);
+  EXPECT_EQ(snapshot.seconds[static_cast<std::size_t>(Phase::linear_solve)],
+            snapshot.equations[1].linear_solve);
 }
 
 TEST(RuntimeIdentity, ReturnsAndPrintsSingleNodeSnapshot)
@@ -141,21 +170,22 @@ TEST(PerformanceReporter, WritesKnownSummaryToFileAndStdout)
 {
   (void)mpi_session();
   SimulationTimings::Snapshot timings{};
-  const auto set_phase = [&](SimulationTimings::Phase phase, double seconds) {
+  const auto set_phase = [&](SimulationTimings::Phase phase, SimulationTimings::Seconds seconds) {
     timings.seconds[static_cast<std::size_t>(phase)] = seconds;
   };
-  set_phase(SimulationTimings::Phase::input, 1.0);
-  set_phase(SimulationTimings::Phase::distribution, 2.0);
-  set_phase(SimulationTimings::Phase::initialization, 3.0);
-  set_phase(SimulationTimings::Phase::time_stepping, 10.0);
-  set_phase(SimulationTimings::Phase::finalization, 1.0);
-  set_phase(SimulationTimings::Phase::assembly, 4.0);
-  set_phase(SimulationTimings::Phase::linear_solve, 3.0);
-  set_phase(SimulationTimings::Phase::output, 2.0);
+  set_phase(SimulationTimings::Phase::input, 1s);
+  set_phase(SimulationTimings::Phase::distribution, 2s);
+  set_phase(SimulationTimings::Phase::initialization, 3s);
+  set_phase(SimulationTimings::Phase::time_stepping, 10s);
+  set_phase(SimulationTimings::Phase::finalization, 1s);
+  set_phase(SimulationTimings::Phase::assembly, 4s);
+  set_phase(SimulationTimings::Phase::linear_solve, 3s);
+  set_phase(SimulationTimings::Phase::output, 2s);
   timings.time_steps = 2;
   timings.newton_iterations = 6;
   timings.linear_solves = 6;
-  timings.started_at = 0;
+  timings.started_at = std::chrono::system_clock::from_time_t(0);
+  timings.equations = {{"NS", 4s, 3s}};
 
   runtime_identity::Snapshot identity{
       "1.0.0.3", "v1.0.0.3", "0123456789abcdef0123456789abcdef01234567",
@@ -163,7 +193,7 @@ TEST(PerformanceReporter, WritesKnownSummaryToFileAndStdout)
   TemporaryDirectory directory;
 
   testing::internal::CaptureStdout();
-  PerformanceReporter(timings, identity).write("solver.xml", directory.path.string(), 18.0, MPI_COMM_WORLD);
+  PerformanceReporter(timings, identity).write("solver.xml", directory.path.string(), 18500ms, MPI_COMM_WORLD);
   const std::string output = testing::internal::GetCapturedStdout();
   const auto report_path = directory.path / "performance_summary_19700101T000000Z.txt";
   ASSERT_TRUE(std::filesystem::exists(report_path));
@@ -177,12 +207,61 @@ TEST(PerformanceReporter, WritesKnownSummaryToFileAndStdout)
   EXPECT_NE(report.find("  Time steps: 2\n"), std::string::npos);
   EXPECT_NE(report.find("  Newton iterations: 6\n"), std::string::npos);
   EXPECT_NE(report.find("  Linear solves: 6\n"), std::string::npos);
-  EXPECT_NE(report.find("  Solver wall time: 18.000 s\n"), std::string::npos);
+  EXPECT_NE(report.find("  Solver wall time: 18.500 s\n"), std::string::npos);
   EXPECT_NE(report_row(report, "Assemble systems").find("4.000 s"), std::string::npos);
   EXPECT_NE(report_row(report, "Assemble systems").find("40.0%"), std::string::npos);
   EXPECT_NE(report_row(report, "Linear solves").find("30.0%"), std::string::npos);
   EXPECT_NE(report_row(report, "Update/coupling and other work").find("1.000 s"), std::string::npos);
-  EXPECT_NE(report_row(report, "Other overhead").find("1.000 s"), std::string::npos);
+  EXPECT_NE(report_row(report, "Other overhead").find("1.500 s"), std::string::npos);
+  EXPECT_EQ(report.find("By equation"), std::string::npos);
+}
+
+TEST(PerformanceReporter, ReportsEquationTimingsWithoutChangingTotals)
+{
+  (void)mpi_session();
+  int rank = 0;
+  int size = 0;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+  using Phase = SimulationTimings::Phase;
+  using Seconds = SimulationTimings::Seconds;
+  SimulationTimings::Snapshot timings{};
+  timings.seconds[static_cast<std::size_t>(Phase::time_stepping)] = 20s;
+  timings.seconds[static_cast<std::size_t>(Phase::assembly)] = Seconds{4.0 + rank};
+  timings.seconds[static_cast<std::size_t>(Phase::linear_solve)] = 7s;
+  timings.started_at = std::chrono::system_clock::from_time_t(0);
+  timings.equations = {{"EP", 1s, 5s}, {"ST", Seconds{3.0 + rank}, 2s}};
+  const runtime_identity::Snapshot identity{};
+  TemporaryDirectory directory;
+
+  testing::internal::CaptureStdout();
+  PerformanceReporter(timings, identity).write("solver.xml", directory.path.string(), 22s, MPI_COMM_WORLD);
+  const auto report = testing::internal::GetCapturedStdout();
+  if (rank != 0) {
+    EXPECT_TRUE(report.empty());
+    return;
+  }
+
+  EXPECT_NE(report.find("By equation (share of time stepping)"), std::string::npos);
+  EXPECT_NE(report_row(report, "Assemble systems").find("4.000 s"), std::string::npos);
+  EXPECT_NE(report_row(report, "Linear solves").find("7.000 s"), std::string::npos);
+  EXPECT_NE(report_row(report, "Equation 1 (EP): Assembly").find("1.000 s"), std::string::npos);
+  EXPECT_NE(report_row(report, "Equation 1 (EP): Linear solve").find("5.000 s"), std::string::npos);
+  EXPECT_NE(report_row(report, "Equation 2 (ST): Linear solve").find("2.000 s"), std::string::npos);
+
+  const std::string label = "Equation 2 (ST): Assembly";
+  const auto row = report_row(report, label);
+  ASSERT_FALSE(row.empty());
+  std::istringstream values(row.substr(2 + label.size()));
+  double minimum = 0.0, mean = 0.0, maximum = 0.0;
+  int slowest_rank = -1;
+  std::string unit;
+  ASSERT_TRUE(values >> minimum >> unit >> mean >> unit >> maximum >> unit >> slowest_rank);
+  EXPECT_EQ(minimum, 3.0);
+  EXPECT_EQ(mean, 3.0 + (size - 1) / 2.0);
+  EXPECT_EQ(maximum, 3.0 + size - 1);
+  EXPECT_EQ(slowest_rank, size - 1);
 }
 
 } // namespace

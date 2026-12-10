@@ -344,9 +344,10 @@ void Integrator::apply_boundary_conditions() {
 // solve_linear_system
 //------------------------
 void Integrator::solve_linear_system() {
-  SimulationTimings::Scope solve_time(simulation_->timings, SimulationTimings::Phase::linear_solve);
-  simulation_->timings.count_linear_solve();
   auto& com_mod = simulation_->com_mod;
+  SimulationTimings::Scope solve_time(simulation_->timings, SimulationTimings::Phase::linear_solve,
+                                     com_mod.cEq);
+  simulation_->timings.count_linear_solve();
   auto& eq = com_mod.eq[com_mod.cEq];
 
   #ifdef debug_integrator_step
@@ -366,10 +367,11 @@ void Integrator::solve_linear_system() {
 // assemble_linear_system
 //------------------------
 void Integrator::assemble_linear_system(eqType& eq) {
-  SimulationTimings::Scope assembly_time(simulation_->timings, SimulationTimings::Phase::assembly);
   using namespace consts;
 
   auto& com_mod = simulation_->com_mod;
+  SimulationTimings::Scope assembly_time(simulation_->timings, SimulationTimings::Phase::assembly,
+                                        com_mod.cEq);
   auto& cm_mod = simulation_->cm_mod;
 
   #ifdef debug_integrator_step

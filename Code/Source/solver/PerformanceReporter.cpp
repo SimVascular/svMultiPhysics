@@ -4,6 +4,8 @@
 #include "PerformanceReporter.h"
 
 #include <algorithm>
+#include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -20,26 +22,34 @@ PerformanceReporter::PerformanceReporter(SimulationTimings::Snapshot timings,
 }
 
 void PerformanceReporter::write(const std::string& input, const std::string& output_directory,
-                                double total_seconds, MPI_Comm comm) const
+                                SimulationTimings::Seconds total_elapsed, MPI_Comm comm) const
 {
   // Extra slots hold total wall time, unmeasured stepping work, and other overhead.
-  constexpr std::size_t count = static_cast<std::size_t>(SimulationTimings::Phase::count) + 3;
-  std::array<double, count> local{};
-  local[0] = total_seconds;
+  constexpr std::size_t phase_columns = static_cast<std::size_t>(SimulationTimings::Phase::count) + 3;
+  const auto& equations = timings_.equations;
+  const std::size_t equation_columns = equations.size() > 1 ? 2 * equations.size() : 0;
+  const std::size_t count = phase_columns + equation_columns;
+  std::vector<double> local(count);
+  local[0] = total_elapsed.count();
   for (std::size_t i = 0; i < timings_.seconds.size(); ++i) {
-    local[i + 1] = timings_.seconds[i];
+    local[i + 1] = timings_.seconds[i].count();
   }
-  const double measured_step = timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::assembly)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::linear_solve)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::output)];
+  using Phase = SimulationTimings::Phase;
+  const auto phase_seconds = [&](Phase phase) {
+    return local[1 + static_cast<std::size_t>(phase)];
+  };
+  const double measured_step =
+      phase_seconds(Phase::assembly) + phase_seconds(Phase::linear_solve) + phase_seconds(Phase::output);
   local[timings_.seconds.size() + 1] = std::max(0.0,
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::time_stepping)] - measured_step);
-  const double measured_total = timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::input)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::distribution)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::initialization)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::time_stepping)] +
-      timings_.seconds[static_cast<std::size_t>(SimulationTimings::Phase::finalization)];
-  local[timings_.seconds.size() + 2] = std::max(0.0, total_seconds - measured_total);
+      phase_seconds(Phase::time_stepping) - measured_step);
+  const double measured_total = phase_seconds(Phase::input) + phase_seconds(Phase::distribution) +
+      phase_seconds(Phase::initialization) + phase_seconds(Phase::time_stepping) +
+      phase_seconds(Phase::finalization);
+  local[timings_.seconds.size() + 2] = std::max(0.0, local[0] - measured_total);
+  for (std::size_t i = 0; i < equation_columns / 2; ++i) {
+    local[phase_columns + 2 * i] = equations[i].assembly.count();
+    local[phase_columns + 2 * i + 1] = equations[i].linear_solve.count();
+  }
 
   int rank = 0;
   int size = 0;
@@ -67,23 +77,26 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
     double mean = 0.0;
     double maximum = 0.0;
     int slowest_rank = 0;
-  };
-  auto stats = [&](std::size_t column) {
-    Stats result;
-    for (int i = 0; i < size; ++i) {
-      const double value = gathered[i * count + column];
-      result.minimum = std::min(result.minimum, value);
-      result.mean += value;
-      if (i == 0 || value > result.maximum) {
-        result.maximum = value;
-        result.slowest_rank = i;
-      }
-    }
-    result.mean /= size;
-    return result;
-  };
 
-  const std::tm* utc = std::gmtime(&timings_.started_at);
+    Stats(const std::vector<double>& values, int rank_count, std::size_t stride,
+          std::size_t column)
+    {
+      for (int i = 0; i < rank_count; ++i) {
+        const double value = values[i * stride + column];
+        minimum = std::min(minimum, value);
+        mean += value;
+        if (i == 0 || value > maximum) {
+          maximum = value;
+          slowest_rank = i;
+        }
+      }
+      mean /= rank_count;
+    }
+  };
+  const Stats total_stats(gathered, size, count, 0);
+
+  const auto calendar_start = std::chrono::system_clock::to_time_t(timings_.started_at);
+  const std::tm* utc = std::gmtime(&calendar_start);
   if (utc == nullptr) {
     throw std::runtime_error("Cannot format performance report start time");
   }
@@ -107,7 +120,7 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
          << "  Time steps: " << timings_.time_steps << '\n'
          << "  Newton iterations: " << timings_.newton_iterations << '\n'
          << "  Linear solves: " << timings_.linear_solves << '\n'
-         << "  Solver wall time: " << stats(0).maximum << " s\n"
+         << "  Solver wall time: " << total_stats.maximum << " s\n"
          << "  Compute nodes:\n";
   for (const auto& node : identity_.nodes) {
     report << "    " << node << '\n';
@@ -126,8 +139,8 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
     field << std::fixed << std::setprecision(3) << value << " s";
     return field.str();
   };
-  auto row = [&](const char* label, std::size_t column, double parent_mean) {
-    const auto values = stats(column);
+  auto row = [&](const std::string& label, std::size_t column, double parent_mean) {
+    const Stats values(gathered, size, count, column);
     std::ostringstream share;
     share << std::fixed << std::setprecision(1)
           << (parent_mean > 0.0 ? 100.0 * values.mean / parent_mean : 0.0) << '%';
@@ -138,8 +151,9 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
            << "  " << std::setw(12) << values.slowest_rank
            << "  " << std::setw(10) << share.str() << '\n';
   };
-  const double total_mean = stats(0).mean;
-  const double stepping_mean = stats(1 + static_cast<std::size_t>(SimulationTimings::Phase::time_stepping)).mean;
+  const double total_mean = total_stats.mean;
+  const double stepping_mean =
+      Stats(gathered, size, count, 1 + static_cast<std::size_t>(Phase::time_stepping)).mean;
   row("Read input and mesh", 1 + static_cast<std::size_t>(SimulationTimings::Phase::input), total_mean);
   row("Distribute mesh", 1 + static_cast<std::size_t>(SimulationTimings::Phase::distribution), total_mean);
   row("Initialize solver", 1 + static_cast<std::size_t>(SimulationTimings::Phase::initialization), total_mean);
@@ -152,6 +166,15 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
   row("Linear solves", 1 + static_cast<std::size_t>(SimulationTimings::Phase::linear_solve), stepping_mean);
   row("Update/coupling and other work", timings_.seconds.size() + 1, stepping_mean);
   row("Write results and restart files", 1 + static_cast<std::size_t>(SimulationTimings::Phase::output), stepping_mean);
+
+  if (equation_columns != 0) {
+    report << "\n  By equation (share of time stepping):\n";
+    for (std::size_t i = 0; i < equations.size(); ++i) {
+      const auto label = "Equation " + std::to_string(i + 1) + " (" + equations[i].symbol + "): ";
+      row(label + "Assembly", phase_columns + 2 * i, stepping_mean);
+      row(label + "Linear solve", phase_columns + 2 * i + 1, stepping_mean);
+    }
+  }
 
   const std::filesystem::path directory = output_directory.empty() ? "." : output_directory;
   const auto path = directory / ("performance_summary_" + timestamp.str() + ".txt");

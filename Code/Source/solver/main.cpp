@@ -33,10 +33,12 @@
 #include "uris.h"
 
 #include <stdlib.h>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <cmath>
 #include <string>
+#include <vector>
 
 //------------------------
 // add_eq_linear_algebra
@@ -570,14 +572,6 @@ int main(int argc, char *argv[])
     return 0;
   }
 
-  // Process extra arguments for XML parameter substitution.
-  for (int i = 2; i < argc; i++) {
-    std::string str(argv[i]);
-    int pos = str.find("=");
-    auto name = str.substr(0,pos);
-    auto value = str.substr(pos+1,str.size());
-  }
-
   std::cout << std::scientific << std::setprecision(16);
 
   // Initialize MPI.
@@ -593,7 +587,7 @@ int main(int argc, char *argv[])
     return 0;
   }
 
-  const double simulation_start = MPI_Wtime();
+  const auto simulation_start = std::chrono::steady_clock::now();
 
 #ifdef ENABLE_ARRAY_INDEX_CHECKING
   if (mpi_rank == 0) {
@@ -653,10 +647,13 @@ int main(int argc, char *argv[])
 
       // Create LinearAlgebra objects for each equation.
       //
+      std::vector<std::string> equation_symbols;
       for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
         auto& eq = simulation->com_mod.eq[iEq];
+        equation_symbols.push_back(eq.sym);
         add_eq_linear_algebra(simulation->com_mod, eq);
       }
+      simulation->timings.set_equations(equation_symbols);
     }
 
     #ifdef debug_main
@@ -707,7 +704,7 @@ int main(int argc, char *argv[])
 
   PerformanceReporter reporter(simulation->timings.snapshot(), runtime_identity_snapshot);
   reporter.write(file_name, simulation->chnl_mod.appPath,
-                 MPI_Wtime() - simulation_start, MPI_COMM_WORLD);
+                 std::chrono::steady_clock::now() - simulation_start, MPI_COMM_WORLD);
   MPI_Finalize();
   return 0;
 
