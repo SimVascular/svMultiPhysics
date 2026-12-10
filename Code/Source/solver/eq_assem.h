@@ -22,9 +22,9 @@ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const
 /// is the shape function of the node and n is the normal (see Brown et al.
 /// 2024, Eq. 56), and stores it in the linear solver face
 /// com_mod.lhs.face[lBc.lsPtr] twice:
-/// - as unit_pressure_load, in the intermediate configuration of the
-///   generalized-alpha method, where the residual of the follower pressure
-///   load is assembled;
+/// - as unit_pressure_load, multiplied by the spatial profile of the pressure
+///   (lBc.gx), in the intermediate configuration of the generalized-alpha
+///   method, where the residual of the follower pressure load is assembled;
 /// - as flowrate_derivative, in the configuration at the end of the time
 ///   step: it is the derivative of the flow rate with respect to the nodal
 ///   velocities.
