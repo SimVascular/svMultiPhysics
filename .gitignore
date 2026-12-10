@@ -1,4 +1,5 @@
 build
+build-petsc
 
 # CMake build artifacts
 CMakeCache.txt
