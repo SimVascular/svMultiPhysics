@@ -78,6 +78,9 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
       }
       bool flag = (face.bGrp == BcType::BC_TYPE_Neu);
       if (flag && res(faIn) != 0.0) {
+        if (ls.LS_type == LinearSolverType::LS_TYPE_CG) {
+          throw std::runtime_error("[fsils_solve] CG does not support coupled Neumann faces, whose operator is not symmetric. Use GMRES or BICG.");
+        }
         face.res = res(faIn);
         face.coupledFlag = true;
       }

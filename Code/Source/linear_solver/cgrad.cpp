@@ -187,7 +187,6 @@ void cgrad_v(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array
     errO = err;
 
     spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof, K, P, KP);
-    add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, P, KP);
 
     double alpha = errO / dot::fsils_dot_v(dof, mynNo, lhs.commu, P, KP);
     omp_la::omp_sum_v(dof, nNo, alpha, X, P);
