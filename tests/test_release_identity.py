@@ -3,9 +3,13 @@ import re
 import shutil
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 
-from .conftest import cpp_exec
+import pytest
+
+from .conftest import (OVERSUBSCRIBE_FLAG, cmake_cache_path_for, cpp_exec,
+                       read_cmake_cache_variable)
 
 
 def test_release_manifest_and_tag_must_match(tmp_path):
@@ -156,6 +160,45 @@ def test_release_manifest_change_reconfigures_reused_build(tmp_path):
     assert "SV_PACKAGE_VERSION disagrees with release.json" in mismatch.stderr
 
 
+def test_new_commit_reconfigures_reused_build(tmp_path):
+    source = tmp_path / "source"
+    module_dir = source / "Code" / "CMake"
+    module_dir.mkdir(parents=True)
+    repo = Path(__file__).resolve().parents[1]
+    shutil.copyfile(repo / "Code/CMake/SimVascularReleaseIdentity.cmake",
+                    module_dir / "SimVascularReleaseIdentity.cmake")
+    (source / "release.json").write_text(json.dumps({
+        "major": 1, "minor": 0, "patch": 0, "build": 2,
+    }))
+    (source / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.22)\n"
+        "project(release_identity NONE)\n"
+        f'include("{module_dir / "SimVascularReleaseIdentity.cmake"}")\n'
+        'file(WRITE "${CMAKE_BINARY_DIR}/identity.txt" "${SV_SOURCE_COMMIT}")\n'
+    )
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    commit = ["git", "-C", str(source), "-c", "user.name=Test",
+              "-c", "user.email=test@example.com", "commit", "-qm"]
+    subprocess.run(commit + ["first"], check=True)
+
+    build = tmp_path / "build"
+    configured = subprocess.run(["cmake", "-S", str(source), "-B", str(build)],
+                                capture_output=True, text=True)
+    assert configured.returncode == 0, configured.stdout + configured.stderr
+    first_commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    assert (build / "identity.txt").read_text() == first_commit
+
+    time.sleep(1.1)
+    (source / "tracked.txt").write_text("second commit\n")
+    subprocess.run(["git", "-C", str(source), "add", "tracked.txt"], check=True)
+    subprocess.run(commit + ["second"], check=True)
+    second_commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    rebuilt = subprocess.run(["cmake", "--build", str(build)], capture_output=True, text=True)
+    assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
+    assert (build / "identity.txt").read_text() == second_commit
+
+
 def test_ci_helper_resolves_pinned_svzerodsolver_without_jq(tmp_path):
     commit = "62aecfece16302879257dc4b6a8a93ea19ebf19d"
     manifest = tmp_path / "release.json"
@@ -218,18 +261,131 @@ def test_solver_reports_tag_and_commit():
         [cpp_exec, "--version"], capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert re.fullmatch(
+    version = re.fullmatch(
         r"\[svMultiPhysics\] version [0-9]+(?:\.[0-9]+){3} "
         r"tag \S+ commit ([0-9a-f]{40}|unknown) "
-        r"configuration (default|trilinos|petsc|trilinos-petsc)\n",
+        r"configuration (default|trilinos|petsc|trilinos-petsc) "
+        r"build_type (\S+)\n",
         result.stdout,
     )
+    assert version
+    configured_type = read_cmake_cache_variable(cmake_cache_path_for(cpp_exec), "CMAKE_BUILD_TYPE")
+    if configured_type:
+        assert version.group(3) == configured_type
 
 
-def test_normal_solver_run_does_not_report_release_identity(tmp_path):
+def test_solver_reports_architecture_once_per_node():
+    command = ["mpirun"]
+    if OVERSUBSCRIBE_FLAG:
+        command.append(OVERSUBSCRIBE_FLAG)
+    command.extend(["-np", "2", cpp_exec, "--architecture"])
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert len(lines) == 2
+    assert lines[0].startswith("[svMultiPhysics] rank 0/2 version ")
+    assert re.match(
+        r"\[svMultiPhysics\] node \S+ ranks 0-1/2 architecture ",
+        lines[1],
+    )
+    memory = re.search(r" physical_memory_bytes ([0-9]+) node_gpus ", lines[1])
+    assert memory
+    assert int(memory.group(1)) > 0
+    assert len(re.findall(r" node_gpus \S+\n", result.stdout)) == 1
+
+
+def test_normal_solver_run_reports_release_identity(tmp_path):
     result = subprocess.run(
         [cpp_exec, str(tmp_path / "missing.xml")],
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode != 0
-    assert "[svMultiPhysics] version " not in result.stdout
+    assert "[svMultiPhysics] rank 0/1 version " in result.stdout
+    assert re.search(
+        r"\[svMultiPhysics\] node \S+ ranks 0/1 architecture ",
+        result.stdout,
+    )
+
+
+@pytest.mark.parametrize("results_folder", [None, "custom-results"])
+def test_successful_solver_run_reports_phase_timings(tmp_path, results_folder):
+    case = Path(__file__).resolve().parent / "cases/fluid/pipe_RCR_3d"
+    shutil.copytree(case / "mesh", tmp_path / "mesh")
+    for name in ("solver.xml", "lumen_inlet.flow"):
+        shutil.copyfile(case / name, tmp_path / name)
+    if results_folder:
+        solver_xml = tmp_path / "solver.xml"
+        solver_xml.write_text(solver_xml.read_text().replace(
+            "<GeneralSimulationParameters>",
+            "<GeneralSimulationParameters>\n"
+            f"  <Save_results_in_folder> {results_folder} </Save_results_in_folder>",
+            1,
+        ))
+
+    command = ["mpirun"]
+    if OVERSUBSCRIBE_FLAG:
+        command.append(OVERSUBSCRIBE_FLAG)
+    command.extend(["-np", "2", cpp_exec, "solver.xml"])
+    result = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("[svMultiPhysics] Performance summary") == 1
+    output_directory = tmp_path / (results_folder or "2-procs")
+    reports = list(output_directory.glob("performance_summary_*.txt"))
+    assert len(reports) == 1
+    timestamp = re.fullmatch(r"performance_summary_(\d{8}T\d{6}Z)\.txt", reports[0].name)
+    assert timestamp
+    started_at = datetime.strptime(timestamp.group(1), "%Y%m%dT%H%M%SZ")
+    assert f"  Started at: {started_at:%Y-%m-%dT%H:%M:%SZ}\n" in result.stdout
+    summary = result.stdout[result.stdout.index("[svMultiPhysics] Performance summary"):]
+    assert reports[0].read_text() == summary
+    version = re.search(
+        r"^\[svMultiPhysics\] rank 0/2 version (\S+) tag (\S+) "
+        r"commit (\S+) configuration (\S+) build_type (\S+)$",
+        result.stdout, re.MULTILINE,
+    )
+    assert version
+    for label, value in zip(
+        ("Solver version", "Source tag", "Source commit", "Configuration", "Build type"),
+        version.groups(),
+    ):
+        assert f"  {label}: {value}\n" in summary
+    nodes = re.findall(r"^\[svMultiPhysics\] (node .* architecture .*)$",
+                       result.stdout, re.MULTILINE)
+    assert len(nodes) == 1
+    assert "  Compute nodes:\n" in summary
+    assert f"    {nodes[0]}\n" in summary
+    assert "  Input: solver.xml\n" in result.stdout
+    assert "  Status: completed\n" in result.stdout
+    assert "  MPI ranks: 2 on 1 node\n" in result.stdout
+    assert "  Time steps: 2\n" in result.stdout
+    newton = re.search(r"^  Newton iterations: (\d+)$", result.stdout, re.MULTILINE)
+    linear = re.search(r"^  Linear solves: (\d+)$", result.stdout, re.MULTILINE)
+    assert newton and int(newton.group(1)) > 0
+    assert linear and int(linear.group(1)) > 0
+    wall = re.search(r"^  Solver wall time: ([0-9]+\.[0-9]{3}) s$", result.stdout, re.MULTILINE)
+    assert wall and float(wall.group(1)) > 0
+    assert "  Main phases (share of total time):\n" in summary
+    assert "  Within time stepping (share of time stepping):\n" in summary
+
+    rows = re.findall(
+        r"^  (Read input and mesh|Distribute mesh|Initialize solver|"
+        r"Time stepping \(including I/O\)|Finalize solver|Other overhead|"
+        r"Assemble systems|Linear solves|Update/coupling and other work|"
+        r"Write results and restart files)\s+"
+        r"([0-9]+\.[0-9]{3}) s\s+([0-9]+\.[0-9]{3}) s\s+"
+        r"([0-9]+\.[0-9]{3}) s\s+(\d+)\s+([0-9]+\.[0-9])%$",
+        result.stdout,
+        re.MULTILINE,
+    )
+    assert [row[0] for row in rows] == [
+        "Read input and mesh", "Distribute mesh", "Initialize solver",
+        "Time stepping (including I/O)", "Finalize solver", "Other overhead",
+        "Assemble systems", "Linear solves", "Update/coupling and other work",
+        "Write results and restart files",
+    ]
+    for _, minimum, mean, maximum, slowest_rank, share in rows:
+        assert float(minimum) <= float(mean) <= float(maximum)
+        assert int(slowest_rank) in (0, 1)
+        assert 0 <= float(share) <= 100
+    assert abs(sum(float(row[5]) for row in rows[:6]) - 100) < 0.5
+    assert abs(sum(float(row[5]) for row in rows[6:]) - 100) < 0.5

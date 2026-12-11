@@ -8,6 +8,29 @@ execute_process(
   RESULT_VARIABLE _sv_git_result)
 if(NOT _sv_git_result EQUAL 0)
   set(SV_SOURCE_COMMIT "unknown")
+else()
+  execute_process(
+    COMMAND git -C "${SV_REPOSITORY_ROOT}" symbolic-ref --quiet HEAD
+    OUTPUT_VARIABLE _sv_branch_ref
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+  # In a worktree, HEAD stays unchanged as the checked-out branch advances.
+  foreach(_sv_git_ref HEAD "${_sv_branch_ref}")
+    if(_sv_git_ref STREQUAL "")
+      continue()
+    endif()
+    execute_process(
+      COMMAND git -C "${SV_REPOSITORY_ROOT}" rev-parse --git-path "${_sv_git_ref}"
+      OUTPUT_VARIABLE _sv_git_ref_path
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+      RESULT_VARIABLE _sv_git_path_result)
+    if(_sv_git_path_result EQUAL 0)
+      get_filename_component(_sv_git_ref_path "${_sv_git_ref_path}" ABSOLUTE
+        BASE_DIR "${SV_REPOSITORY_ROOT}")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_sv_git_ref_path}")
+    endif()
+  endforeach()
 endif()
 execute_process(
   COMMAND git -C "${SV_REPOSITORY_ROOT}" status --porcelain --untracked-files=normal
