@@ -25,7 +25,6 @@ namespace nn {
   void get_gn_nxx(const int insd, const int ind2, consts::ElementType eType, const int eNoN, const int gaus_pt,
     const Array<double>& xi, Array3<double>& Nxx);
 
-
   void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Array<double>& xi);
 
   Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e);
