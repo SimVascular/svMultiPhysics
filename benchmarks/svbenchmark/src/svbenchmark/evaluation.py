@@ -3,9 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-import subprocess
 from typing import Self, Literal
-from .execution import Command, RunResult, capture_command
+from .execution import Command, RunCommandError, RunResult, capture_command
 from ._expect import expect_float, expect_float_positive, expect_keys
 
 
@@ -83,12 +82,13 @@ class RelativeTolerance:
 @dataclass(frozen=True)
 class EvaluationCriterionResult:
     """
-    Data model of a comparison between a criterion against its measured value
+    Data model of a comparison between a criterion against its measured value. A value can be None if and only if
+    there is an error in the evaluation itself (status == EvaluationStatus.RUN_ERROR)
     """
 
     reference: float
     tolerance: RelativeTolerance | AbsoluteTolerance | None
-    value: float
+    value: float | None
     status: EvaluationStatus
     run_result: RunResult
 
@@ -96,6 +96,7 @@ class EvaluationCriterionResult:
 class EvaluationStatus(StrEnum):
     PASSED = "pass"
     FAILED = "fail"
+    RUN_ERROR = "run_error"
 
 
 def evaluate_criterion(
@@ -109,7 +110,7 @@ def evaluate_criterion(
     try:
         # extract value
         capture_result = capture_command(criterion.command, cwd=cwd)
-    except subprocess.CalledProcessError as e:
+    except RunCommandError as e:
         e.add_note(f"Error during script run for criterion evaluation.{criterion.name}")
         if e.stderr:
             e.add_note(f"stderr:\n{e.stderr}")

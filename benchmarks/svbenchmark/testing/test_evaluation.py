@@ -1,4 +1,5 @@
-import subprocess
+from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +10,8 @@ from svbenchmark.evaluation import (
     EvaluationStatus,
     evaluate_criterion,
 )
+
+from svbenchmark.execution import RunCommandError
 
 
 class TestTolerance:
@@ -141,26 +144,18 @@ class TestEvaluationCriterion:
 
         assert eval_result.status == expected
 
-    def test_evaluate_criterion_script_error(self, monkeypatch):
-        mock_capture = Mock(
-            side_effect=subprocess.CalledProcessError(
-                returncode=1,
-                cmd=["test-command"],
-                stderr="Command failed",
-            )
+    def test_evaluate_criterion_script_error(self, tmp_path):
+        script = Path(__file__).parent / "fixtures" / "error_run_cmd.py"
+        criterion = EvaluationCriterion.from_dict(
+            "test",
+            {
+                "argv": [sys.executable, str(script.resolve())],
+                "reference": 0,
+                "atol": 1e-8,
+            },
         )
 
-        monkeypatch.setattr(
-            "svbenchmark.evaluation.capture_command",
-            mock_capture,
-        )
+        with pytest.raises(RunCommandError) as exc_info:
+            evaluate_criterion(criterion, tmp_path)
 
-        data_dict = {
-            "atol": 1e-8,
-            "reference": 0,
-            "argv": [""],
-        }
-
-        eval_criterion = EvaluationCriterion.from_dict("test", data_dict)
-        with pytest.raises(subprocess.CalledProcessError):
-            evaluate_criterion(eval_criterion, eval_criterion.command.cwd)
+        assert exc_info.value.run_result.returncode == 1

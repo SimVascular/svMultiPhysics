@@ -7,6 +7,6 @@ from .runner import (
     run_cleanup,
 )
 from .manifest import load_benchmark
-from .execution import SolveExecutionContext
+from .execution import SolveExecutionContext, RunCommandError
 from .report import write_benchmark_json
-from .runner import determine_benchmark_status
+from .runner import determine_benchmark_status, RunPhaseError

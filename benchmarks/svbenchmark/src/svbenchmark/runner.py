@@ -18,27 +18,57 @@ def run_benchmark(
     benchmark: Benchmark, context: SolveExecutionContext
 ) -> BenchmarkRunResult:
     """
-    Runs all the defined steps in the benchmark. Fails fast on an failures, but always attempts to run
-    cleanup
+    Runs all the defined steps in the benchmark. Stops on a command error and always attempts cleanup.
+    An out-of-tolerance evaluation fails the benchmark but does not stop execution.
     """
 
-    postprocess_results: Mapping[str, RunResult] = {}
-    evaluation_results: Mapping[str, EvaluationCriterionResult] = {}
+    # Flag to track if failure has occurred up to this point in order to fail fast
+    phase_failed: bool = False
 
+    # the outer loop is so that cleanup is always run under any uncontrolled error
     try:
-        preprocess_results = run_preprocess(benchmark)
+        # Run PreProcessing
         try:
-            solver_results = run_solver(benchmark, context)
-        except RunPhaseError as exc:
-            solver_results = cast(Mapping[str, SolverRunResult], exc.results)
-        else:
-            postprocess_results = run_postprocess(benchmark)
-            evaluation_results = run_evaluation(benchmark)
+            preprocess_results = run_preprocess(benchmark)
+        except RunPhaseError as e:
+            phase_failed = True
+            preprocess_results = cast(Mapping[str, RunResult], e.results)
+
+        # Run Solver
+        solver_results = {}
+        if not phase_failed:
+            try:
+                solver_results = run_solver(benchmark, context)
+            except RunPhaseError as e:
+                phase_failed = True
+                solver_results = cast(Mapping[str, SolverRunResult], e.results)
+
+        # Run PostProcess, if no failures have yet occured
+        postprocess_results = {}
+        if not phase_failed:
+            try:
+                postprocess_results = run_postprocess(benchmark)
+            except RunPhaseError as e:
+                phase_failed = True
+                postprocess_results = cast(Mapping[str, RunResult], e.results)
+
+        # Run Evaluation, if no failures have yet occured
+        evaluation_results = {}
+        if not phase_failed:
+            try:
+                evaluation_results = run_evaluation(benchmark)
+            except RunPhaseError as e:
+                phase_failed = True
+                evaluation_results = cast(
+                    Mapping[str, EvaluationCriterionResult], e.results
+                )
+
+    # Always run cleanup
     finally:
         try:
             cleanup_results = run_cleanup(benchmark, continue_on_error=True)
-        except RunPhaseError as exc:
-            cleanup_results = cast(Mapping[str, RunResult], exc.results)
+        except RunPhaseError as e:
+            cleanup_results = cast(Mapping[str, RunResult], e.results)
 
     return BenchmarkRunResult.from_results(
         benchmark,
@@ -156,15 +186,36 @@ def run_postprocess(
     )
 
 
-def run_evaluation(benchmark: Benchmark) -> Mapping[str, EvaluationCriterionResult]:
+def run_evaluation(
+    benchmark: Benchmark, continue_on_error: bool = False
+) -> Mapping[str, EvaluationCriterionResult]:
     """
     Runs the evaluation definitions, returning a mapping between the named preprocess and its run result
     """
     return_dict: dict[str, EvaluationCriterionResult] = {}
+    failed_names: list[str] = []
+
     for _criterion in benchmark.evaluation:
-        return_dict[_criterion.name] = evaluate_criterion(
-            _criterion, cwd=benchmark.base_directory
-        )
+        try:
+            return_dict[_criterion.name] = evaluate_criterion(
+                _criterion, cwd=benchmark.base_directory
+            )
+        except RunCommandError as e:
+            return_dict[_criterion.name] = EvaluationCriterionResult(
+                _criterion.reference,
+                _criterion.tolerance,
+                None,
+                EvaluationStatus.RUN_ERROR,
+                run_result=e.run_result,
+            )
+            failed_names.append(_criterion.name)
+
+            if not continue_on_error:
+                break
+
+    if failed_names:
+        raise RunPhaseError(failed_names=tuple(failed_names), results=return_dict)
+
     return return_dict
 
 

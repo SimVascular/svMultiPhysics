@@ -230,23 +230,34 @@ def capture_command(command: Command, cwd: Path) -> CaptureResult:
     """
     execution_environment = ExecutionEnvironment.capture()
     start_time = time.perf_counter()
-    result = subprocess.run(
-        command.argv,
-        cwd=cwd.joinpath(command.cwd),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    failure: subprocess.CalledProcessError | None = None
+
+    try:
+        completed = subprocess.run(
+            command.argv,
+            cwd=cwd.joinpath(command.cwd),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        returncode = completed.returncode
+        stdout = completed.stdout
+        stderr = completed.stderr
+    except subprocess.CalledProcessError as e:
+        failure = e
+        returncode = e.returncode
+        stdout = e.stdout
+        stderr = e.stderr
+
     end_time = time.perf_counter()
 
     run_result = RunResult(
         run_cmd=command.to_str(),
         run_time_seconds=end_time - start_time,
-        returncode=result.returncode,
+        returncode=returncode,
         execution_environment=execution_environment,
         utc=datetime.now(UTC),
     )
-
-    return CaptureResult(
-        run_result=run_result, stdout=result.stdout, stderr=result.stderr
-    )
+    if failure is not None:
+        raise RunCommandError(failure, run_result) from failure
+    return CaptureResult(run_result=run_result, stdout=stdout, stderr=stderr)

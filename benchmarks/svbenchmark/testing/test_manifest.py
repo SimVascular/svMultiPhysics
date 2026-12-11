@@ -17,6 +17,7 @@ def clean_manifest():
 def test_from_toml(clean_manifest):
     Benchmark.from_toml_dict(Path(""), clean_manifest)
 
+
 @pytest.mark.parametrize("path_type", [Path, str])
 def test_load_benchmark(path_type):
     path = Path(__file__).resolve().parent / "fixtures" / "clean_manifest.toml"
@@ -25,6 +26,7 @@ def test_load_benchmark(path_type):
 
     assert benchmark.name == "Poiseuille_cylinder_bc_neuman"
     assert benchmark.base_directory == path.parent
+
 
 @pytest.mark.parametrize(
     "missing_key", ("schema", "name", "reference_source", "solver", "evaluation")
