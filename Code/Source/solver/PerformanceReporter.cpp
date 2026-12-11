@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "PerformanceReporter.h"
+#include "Core/Exception.h"
 
 #include <algorithm>
 #include <chrono>
@@ -12,7 +13,6 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
-#include <stdexcept>
 #include <vector>
 
 PerformanceReporter::PerformanceReporter(SimulationTimings::Snapshot timings,
@@ -97,9 +97,7 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
 
   const auto calendar_start = std::chrono::system_clock::to_time_t(timings_.started_at);
   const std::tm* utc = std::gmtime(&calendar_start);
-  if (utc == nullptr) {
-    throw std::runtime_error("Cannot format performance report start time");
-  }
+  svmp::check_not_null<svmp::InternalErrorException>(utc, "Cannot format performance report start time");
   std::ostringstream timestamp;
   timestamp << std::put_time(utc, "%Y%m%dT%H%M%SZ");
   std::ostringstream started_at;
@@ -180,12 +178,14 @@ void PerformanceReporter::write(const std::string& input, const std::string& out
   const auto path = directory / ("performance_summary_" + timestamp.str() + ".txt");
   std::ofstream file(path);
   if (!file) {
-    throw std::runtime_error("Cannot create performance report: " + path.string());
+    svmp::raise<svmp::CoreException>("Cannot create performance report: " + path.string(),
+                                     svmp::StatusCode::IOError);
   }
   file << report.str();
   file.close();
   if (!file) {
-    throw std::runtime_error("Cannot write performance report: " + path.string());
+    svmp::raise<svmp::CoreException>("Cannot write performance report: " + path.string(),
+                                     svmp::StatusCode::IOError);
   }
   std::cout << report.str() << std::flush;
 }

@@ -3,14 +3,17 @@
 
 #include "SimulationTimings.h"
 
-#include <stdexcept>
+#include "Core/Exception.h"
 
 SimulationTimings::Scope::Scope(SimulationTimings& timings, Phase phase,
                                std::optional<std::size_t> equation)
   : timings_(timings), phase_(phase), start_(std::chrono::steady_clock::now())
 {
   if (equation && (phase == Phase::assembly || phase == Phase::linear_solve)) {
-    auto& entry = timings_.equations_.at(*equation);
+    if (*equation >= timings_.equations_.size()) {
+      svmp::check_index(*equation, timings_.equations_.size());
+    }
+    auto& entry = timings_.equations_[*equation];
     equation_seconds_ = phase == Phase::assembly ? &entry.assembly : &entry.linear_solve;
   }
 }
@@ -34,11 +37,11 @@ void SimulationTimings::set_equations(const std::vector<std::string>& symbols)
     return;
   }
   if (symbols.size() != equations_.size()) {
-    throw std::logic_error("Cannot change the set of timed equations during a simulation");
+    svmp::raise<svmp::InternalErrorException>("Cannot change the set of timed equations during a simulation");
   }
   for (std::size_t i = 0; i < symbols.size(); ++i) {
     if (symbols[i] != equations_[i].symbol) {
-      throw std::logic_error("Cannot change the set of timed equations during a simulation");
+      svmp::raise<svmp::InternalErrorException>("Cannot change the set of timed equations during a simulation");
     }
   }
 }

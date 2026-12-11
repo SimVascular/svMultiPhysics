@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include "Core/Exception.h"
 #include "PerformanceReporter.h"
 #include "RuntimeIdentity.h"
 #include "SimulationTimings.h"
@@ -12,7 +13,6 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -29,7 +29,7 @@ public:
     MPI_Initialized(&initialized);
     if (!initialized) {
       if (MPI_Init(nullptr, nullptr) != MPI_SUCCESS) {
-        throw std::runtime_error("MPI_Init failed");
+        svmp::raise<svmp::CoreException>("MPI_Init failed", svmp::StatusCode::MPIError);
       }
       owns_mpi_ = true;
     }
@@ -137,6 +137,17 @@ TEST(SimulationTimings, AttributesAssemblyAndSolvesByEquation)
             snapshot.equations[0].assembly);
   EXPECT_EQ(snapshot.seconds[static_cast<std::size_t>(Phase::linear_solve)],
             snapshot.equations[1].linear_solve);
+}
+
+TEST(SimulationTimings, RejectsInvalidEquationScopesAndChangesAfterInitialization)
+{
+  using Phase = SimulationTimings::Phase;
+  SimulationTimings timings;
+  EXPECT_THROW(SimulationTimings::Scope(timings, Phase::assembly, 0), svmp::IndexOutOfRangeException);
+  timings.set_equations({"EP", "ST"});
+  EXPECT_THROW(SimulationTimings::Scope(timings, Phase::linear_solve, 2), svmp::IndexOutOfRangeException);
+  EXPECT_THROW(timings.set_equations({"ST", "EP"}), svmp::InternalErrorException);
+  EXPECT_THROW(timings.set_equations({"EP"}), svmp::InternalErrorException);
 }
 
 TEST(RuntimeIdentity, ReturnsAndPrintsSingleNodeSnapshot)
