@@ -129,6 +129,7 @@ bool Integrator::step(bool save_results) {
     auto& eq = com_mod.eq[cEq];
 
     eq.itr = eq.itr + 1;
+    simulation_->timings.count_newton_iteration();
 
     assemble_linear_system(eq);
 
@@ -195,9 +196,12 @@ bool Integrator::step(bool save_results) {
     // Writing out the time passed, residual, and etc. The converged iteration
     // is flagged with an 's' when the results of this time step are saved to a
     // file.
-    output::output_result(simulation_, com_mod.timeP,
-                          /* save_results = */ all_converged && save_results,
-                          iEqOld);
+    {
+      SimulationTimings::Scope output_time(simulation_->timings, SimulationTimings::Phase::output);
+      output::output_result(simulation_, com_mod.timeP,
+                            /* save_results = */ all_converged && save_results,
+                            iEqOld);
+    }
 
     // Check if all equations converged
     if (all_converged) {
@@ -341,6 +345,9 @@ void Integrator::apply_boundary_conditions() {
 //------------------------
 void Integrator::solve_linear_system() {
   auto& com_mod = simulation_->com_mod;
+  SimulationTimings::Scope solve_time(simulation_->timings, SimulationTimings::Phase::linear_solve,
+                                     com_mod.cEq);
+  simulation_->timings.count_linear_solve();
   auto& eq = com_mod.eq[com_mod.cEq];
 
   #ifdef debug_integrator_step
@@ -363,6 +370,8 @@ void Integrator::assemble_linear_system(eqType& eq) {
   using namespace consts;
 
   auto& com_mod = simulation_->com_mod;
+  SimulationTimings::Scope assembly_time(simulation_->timings, SimulationTimings::Phase::assembly,
+                                        com_mod.cEq);
   auto& cm_mod = simulation_->cm_mod;
 
   #ifdef debug_integrator_step

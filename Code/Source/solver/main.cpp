@@ -9,7 +9,8 @@
 //
 #include "Simulation.h"
 #include "Integrator.h"
-#include "simvascular_version.h"
+#include "PerformanceReporter.h"
+#include "RuntimeIdentity.h"
 
 #include "all_fun.h"
 #include "bf.h"
@@ -32,10 +33,12 @@
 #include "uris.h"
 
 #include <stdlib.h>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <cmath>
-#include <fstream>
+#include <string>
+#include <vector>
 
 //------------------------
 // add_eq_linear_algebra
@@ -258,6 +261,7 @@ void iterate_solution(Simulation* simulation)
   // current solution. cTS is non-zero when restarting from a file or when
   // continuing after remeshing, where the time step has already been written.
   if (com_mod.saveVTK && cTS == 0 && com_mod.saveATS == 0) {
+    SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
     vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
   }
 
@@ -349,6 +353,7 @@ void iterate_solution(Simulation* simulation)
                           cTS >= com_mod.saveATS;
 
     integrator.step(save_vtu);
+    simulation->timings.count_time_step();
 
     #ifdef debug_iterate_solution
     dmsg << ">>> End of Newton iteration" << std::endl;
@@ -399,7 +404,10 @@ void iterate_solution(Simulation* simulation)
     dmsg << "Saving the TXT files containing ECGs ..." << std::endl;
     #endif
 
-    txt_ns::txt(simulation, false, solutions);
+    {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+      txt_ns::txt(simulation, false, solutions);
+    }
 
     if (com_mod.rmsh.isReqd &&           // remeshing is required...
         cTS % com_mod.rmsh.cpVar == 0) { // ...and this is a time step when the
@@ -457,6 +465,7 @@ void iterate_solution(Simulation* simulation)
 
     // Saving the result to restart bin file
     if (reached_stop_time_step || is_restart_output_step) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
       output::write_restart(simulation, com_mod.timeP, solutions);
     }
 
@@ -469,6 +478,7 @@ void iterate_solution(Simulation* simulation)
     #endif
 
     if (save_vtu) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
       vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
     }
 
@@ -508,6 +518,7 @@ void iterate_solution(Simulation* simulation)
 
       if (cm.mas(cm_mod)) {
         if (save_vtu) {
+          SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
           uris::uris_write_vtus(com_mod);
         }
       }
@@ -546,24 +557,6 @@ void run_simulation(Simulation* simulation)
 }
 
 
-static void print_version()
-{
-#if defined(WITH_TRILINOS) && defined(USE_PETSC)
-  const char* configuration = "trilinos-petsc";
-#elif defined(WITH_TRILINOS)
-  const char* configuration = "trilinos";
-#elif defined(USE_PETSC)
-  const char* configuration = "petsc";
-#else
-  const char* configuration = "default";
-#endif
-  std::cout << "[svMultiPhysics] version " << SV_FULL_VERSION
-            << " tag " << SV_SOURCE_TAG
-            << " commit " << SV_SOURCE_COMMIT
-            << " configuration " << configuration << std::endl;
-}
-
-
 /// @brief Run a simulation from the command line using the name of a solver input 
 /// XML file as an argument.
 //
@@ -575,16 +568,8 @@ int main(int argc, char *argv[])
   }
 
   if (std::string(argv[1]) == "--version") {
-    print_version();
+    runtime_identity::print_version();
     return 0;
-  }
-
-  // Process extra arguments for XML parameter substitution.
-  for (int i = 2; i < argc; i++) {
-    std::string str(argv[i]);
-    int pos = str.find("=");
-    auto name = str.substr(0,pos);
-    auto value = str.substr(pos+1,str.size());
   }
 
   std::cout << std::scientific << std::setprecision(16);
@@ -595,6 +580,14 @@ int main(int argc, char *argv[])
   MPI_Init(&argc, &argv);
   MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
+
+  const auto runtime_identity_snapshot = runtime_identity::print_runtime_identity(mpi_rank, mpi_size);
+  if (std::string(argv[1]) == "--architecture") {
+    MPI_Finalize();
+    return 0;
+  }
+
+  const auto simulation_start = std::chrono::steady_clock::now();
 
 #ifdef ENABLE_ARRAY_INDEX_CHECKING
   if (mpi_rank == 0) {
@@ -627,13 +620,19 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Read files " << " ... ";
     #endif
-    read_files(simulation, file_name);
+    {
+      SimulationTimings::Scope input_time(simulation->timings, SimulationTimings::Phase::input);
+      read_files(simulation, file_name);
+    }
     
     // Distribute data to processors.
     #ifdef debug_main
     dmsg << "Distribute data to processors " << " ... ";
     #endif
-    distribute(simulation);
+    {
+      SimulationTimings::Scope distribution_time(simulation->timings, SimulationTimings::Phase::distribution);
+      distribute(simulation);
+    }
 
     // Initialize simulation data.
     //
@@ -642,13 +641,19 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Initialize " << " ... ";
     #endif
-    initialize(simulation, init_time);
+    {
+      SimulationTimings::Scope initialization_time(simulation->timings, SimulationTimings::Phase::initialization);
+      initialize(simulation, init_time);
 
-    // Create LinearAlgebra objects for each equation.
-    //
-    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
-      auto& eq = simulation->com_mod.eq[iEq];
-      add_eq_linear_algebra(simulation->com_mod, eq);
+      // Create LinearAlgebra objects for each equation.
+      //
+      std::vector<std::string> equation_symbols;
+      for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+        auto& eq = simulation->com_mod.eq[iEq];
+        equation_symbols.push_back(eq.sym);
+        add_eq_linear_algebra(simulation->com_mod, eq);
+      }
+      simulation->timings.set_equations(equation_symbols);
     }
 
     #ifdef debug_main
@@ -662,7 +667,10 @@ int main(int argc, char *argv[])
     #endif
 
     // Run the simulation.
-    run_simulation(simulation);
+    {
+      SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+      run_simulation(simulation);
+    }
 
     #ifdef debug_main
     dmsg << "resetSim: " << simulation->com_mod.resetSim;
@@ -674,7 +682,10 @@ int main(int argc, char *argv[])
       #ifdef debug_main
       dmsg << "Calling remesh_restart" << " ..."; 
       #endif
-      remesh::remesh_restart(simulation);
+      {
+        SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+        remesh::remesh_restart(simulation);
+      }
       #ifdef debug_main
       dmsg << "Continue the simulation " << " ";
       #endif
@@ -683,11 +694,17 @@ int main(int argc, char *argv[])
     }
   }
 
-   for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+  {
+    SimulationTimings::Scope finalize_time(simulation->timings, SimulationTimings::Phase::finalization);
+    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
       auto& eq = simulation->com_mod.eq[iEq];
       finalize_linear_algebra(eq);
     }
+  }
 
+  PerformanceReporter reporter(simulation->timings.snapshot(), runtime_identity_snapshot);
+  reporter.write(file_name, simulation->chnl_mod.appPath,
+                 std::chrono::steady_clock::now() - simulation_start, MPI_COMM_WORLD);
   MPI_Finalize();
   return 0;
 

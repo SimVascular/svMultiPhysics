@@ -8,6 +8,7 @@
 #include "SolutionStates.h"
 #include "Parameters.h"
 #include "SimulationLogger.h"
+#include "SimulationTimings.h"
 #include "LinearAlgebra.h"
 
 #include <string>
@@ -53,6 +54,9 @@ class Simulation {
 
     // Log solution information.
     SimulationLogger logger;
+
+    // Per-rank phase timings, summarized collectively at the end of a run.
+    SimulationTimings timings;
 
     // Number of time steps
     int nTs;
