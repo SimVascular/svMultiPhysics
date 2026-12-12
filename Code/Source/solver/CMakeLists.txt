@@ -52,48 +52,52 @@ if(SV_USE_TRILINOS)
   # -DCMAKE_PREFIX_PATH=~/sfw/Trilinos_build/lib/cmake/Trilinos
   FIND_PACKAGE(Trilinos)
 
-  # If FIND_PACKAGE successfully found your Trilinos install, it will
-  # set the Boolean flag Trilinos_FOUND.  The following IF statement
-  # fails with a FATAL_ERROR if Trilinos was not found.  If it _was_
-  # found, it prints out the values of some Trilinos configuration
-  # details.  You may find them useful for building your application
-  # that uses Trilinos.
-  IF(Trilinos_FOUND)
-    MESSAGE("\nFound Trilinos!  Here are the details: ")
-    MESSAGE("   Trilinos_DIR = ${Trilinos_DIR}")
-    MESSAGE("   Trilinos_VERSION = ${Trilinos_VERSION}")
-    MESSAGE("   Trilinos_PACKAGE_LIST = ${Trilinos_PACKAGE_LIST}")
-    MESSAGE("   Trilinos_LIBRARIES = ${Trilinos_LIBRARIES}")
-    MESSAGE("   Trilinos_INCLUDE_DIRS = ${Trilinos_INCLUDE_DIRS}")
-    MESSAGE("   Trilinos_TPL_LIST = ${Trilinos_TPL_LIST}")
-    MESSAGE("   Trilinos_TPL_INCLUDE_DIRS = ${Trilinos_TPL_INCLUDE_DIRS}")
-    MESSAGE("   Trilinos_TPL_LIBRARIES = ${Trilinos_TPL_LIBRARIES}")
-    MESSAGE("   Trilinos_BUILD_SHARED_LIBS = ${Trilinos_BUILD_SHARED_LIBS}")
-    MESSAGE("   Trilinos_CXX_COMPILER = ${Trilinos_CXX_COMPILER}")
-    MESSAGE("   Trilinos_C_COMPILER = ${Trilinos_C_COMPILER}")
-    MESSAGE("   Trilinos_Fortran_COMPILER = ${Trilinos_Fortran_COMPILER}")
-    MESSAGE("   Trilinos_CXX_COMPILER_FLAGS = ${Trilinos_CXX_COMPILER_FLAGS}")
-    MESSAGE("   Trilinos_C_COMPILER_FLAGS = ${Trilinos_C_COMPILER_FLAGS}")
-    MESSAGE("   Trilinos_Fortran_COMPILER_FLAGS = ${Trilinos_Fortran_COMPILER_FLAGS}")
-    MESSAGE("   Trilinos_LINKER = ${Trilinos_LINKER}")
-    MESSAGE("   Trilinos_EXTRA_LD_FLAGS = ${Trilinos_EXTRA_LD_FLAGS}")
-    MESSAGE("   Trilinos_AR = ${Trilinos_AR}")
-    MESSAGE("End of Trilinos details\n")
+  if(NOT Trilinos_FOUND)
+    MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but Trilinos was not found")
+  endif()
 
-    if(NOT Trilinos_LIBRARIES)
-      if(SV_RELEASE_PACKAGE)
-        MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but Trilinos libraries were not found")
-      endif()
-      MESSAGE(WARNING "Trilinos_FOUND is true but Trilinos_LIBRARIES is empty. This suggests that FIND_PACKAGE(Trilinos) failed quietly. Proceed with caution.")
-    endif()
+  MESSAGE("\nTrilinos found!  Here are the details: ")
+  MESSAGE("   Trilinos_DIR = ${Trilinos_DIR}")
+  MESSAGE("   Trilinos_VERSION = ${Trilinos_VERSION}")
+  MESSAGE("   Trilinos_PACKAGE_LIST = ${Trilinos_PACKAGE_LIST}")
+  MESSAGE("   Trilinos_LIBRARIES = ${Trilinos_LIBRARIES}")
+  MESSAGE("   Trilinos_INCLUDE_DIRS = ${Trilinos_INCLUDE_DIRS}")
+  MESSAGE("   Trilinos_TPL_LIST = ${Trilinos_TPL_LIST}")
+  MESSAGE("   Trilinos_TPL_INCLUDE_DIRS = ${Trilinos_TPL_INCLUDE_DIRS}")
+  MESSAGE("   Trilinos_TPL_LIBRARIES = ${Trilinos_TPL_LIBRARIES}")
+  MESSAGE("   Trilinos_BUILD_SHARED_LIBS = ${Trilinos_BUILD_SHARED_LIBS}")
+  MESSAGE("   Trilinos_CXX_COMPILER = ${Trilinos_CXX_COMPILER}")
+  MESSAGE("   Trilinos_C_COMPILER = ${Trilinos_C_COMPILER}")
+  MESSAGE("   Trilinos_Fortran_COMPILER = ${Trilinos_Fortran_COMPILER}")
+  MESSAGE("   Trilinos_CXX_COMPILER_FLAGS = ${Trilinos_CXX_COMPILER_FLAGS}")
+  MESSAGE("   Trilinos_C_COMPILER_FLAGS = ${Trilinos_C_COMPILER_FLAGS}")
+  MESSAGE("   Trilinos_Fortran_COMPILER_FLAGS = ${Trilinos_Fortran_COMPILER_FLAGS}")
+  MESSAGE("   Trilinos_LINKER = ${Trilinos_LINKER}")
+  MESSAGE("   Trilinos_EXTRA_LD_FLAGS = ${Trilinos_EXTRA_LD_FLAGS}")
+  MESSAGE("   Trilinos_AR = ${Trilinos_AR}")
+  MESSAGE("End of Trilinos details\n")
 
-    set(USE_TRILINOS 1)
-  ELSE()
-    if(SV_RELEASE_PACKAGE)
-      MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but Trilinos was not found")
+  if(NOT Trilinos_LIBRARIES)
+    MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but Trilinos_LIBRARIES is empty")
+  endif()
+
+  # Trilinos packages the solver includes, plus Amesos2, which provides
+  # the KLU coarse solver of the MueLu preconditioner. We do not explicitly
+  # check for Kokkos, because it might be built outside Trilinos. It is a
+  # prerequisite for Tpetra anyways, so if Tpetra is found, Kokkos is available.
+  set(SV_REQUIRED_TRILINOS_PACKAGES Teuchos Tpetra Belos Ifpack2 MueLu Xpetra Amesos2)
+  set(_missing_trilinos_packages "")
+  foreach(_package IN LISTS SV_REQUIRED_TRILINOS_PACKAGES)
+    if(NOT _package IN_LIST Trilinos_PACKAGE_LIST)
+      list(APPEND _missing_trilinos_packages ${_package})
     endif()
-    MESSAGE(WARNING "Could not find Trilinos. Compiling svMultiPhysics without Trilinos.")
-  ENDIF()
+  endforeach()
+  if(_missing_trilinos_packages)
+    list(JOIN _missing_trilinos_packages ", " _missing_trilinos_packages)
+    MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but the Trilinos at ${Trilinos_DIR} lacks the packages: ${_missing_trilinos_packages}")
+  endif()
+
+  set(USE_TRILINOS 1)
 
 endif()
 
