@@ -279,8 +279,7 @@ class FSILS_lsType
     FSILS_subLsType RI;
 
     /// NS solver blocks of Val and outer-iteration directions, kept between solves (TMP)
-    Array<double> Gt, mK, mG, mD, P, MP;
-    Vector<double> mL;
+    Array<double> Gt, mK, mGL, mD, P, MP;
     Array3<double> U, MU;
 };
 

@@ -233,17 +233,33 @@ void fsils_spar_mul_vv(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vecto
   fsils_commuv(lhs, dof, KU);
 }
 
+/// @brief KU = K * U for the n rows of K stored together per nonzero. Each row
+/// sum keeps its order, and the compiler vectorizes across the n sums.
+//
+template <int n>
+static void spar_mul_rows(const int nNo, const Array<int>& rowPtr, const Vector<int>& colPtr,
+    const Array<double>& K, const Vector<double>& U, Array<double>& KU)
+{
+  for (int i = 0; i < nNo; i++) {
+    double s[n] = {};
+    for (int j = rowPtr(0,i); j <= rowPtr(1,i); j++) {
+      double u = U(colPtr(j));
+      for (int m = 0; m < n; m++) {
+        s[m] += K(m,j) * u;
+      }
+    }
+    for (int m = 0; m < n; m++) {
+      KU(m,i) = s[m];
+    }
+  }
+}
+
 /// @brief KU = K * U and LU = L * U, summed in one traversal of the sparse graph
-/// and exchanged together.
+/// and exchanged together. Rows 0 to dof-1 of KL hold K and row dof holds L.
 //
 void fsils_spar_mul_sv_ss(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
-    const int dof, const Array<double>& K, const Vector<double>& L, const Vector<double>& U,
-    Array<double>& KU, Vector<double>& LU)
+    const int dof, const Array<double>& KL, const Vector<double>& U, Array<double>& KU, Vector<double>& LU)
 {
-  if (dof > consts::maxNSD) {
-    throw std::runtime_error("[fsils_spar_mul_sv_ss] dof must not exceed consts::maxNSD");
-  }
-
   int nNo = lhs.nNo;
 
   // Rows 0 to dof-1 hold K * U and row dof holds L * U. Every entry is set
@@ -251,21 +267,11 @@ void fsils_spar_mul_sv_ss(FSILS_lhsType& lhs, const Array<int>& rowPtr, const Ve
   std::unique_ptr<double[]> work(new double[(dof+1)*nNo]);
   Array<double> KLU(dof+1, nNo, work.get());
 
-  for (int i = 0; i < nNo; i++) {
-    double s[consts::maxNSD+1] = {};
-    for (int j = rowPtr(0,i); j <= rowPtr(1,i); j++) {
-      double u = U(colPtr(j));
-      for (int m = 0; m < consts::maxNSD; m++) {
-        if (m < dof) {
-          s[m] += K(m,j) * u;
-        }
-      }
-      s[consts::maxNSD] += L(j) * u;
-    }
-    for (int m = 0; m < dof; m++) {
-      KLU(m,i) = s[m];
-    }
-    KLU(dof,i) = s[consts::maxNSD];
+  switch (dof) {
+    case 1: spar_mul_rows<2>(nNo, rowPtr, colPtr, KL, U, KLU); break;
+    case 2: spar_mul_rows<3>(nNo, rowPtr, colPtr, KL, U, KLU); break;
+    case 3: spar_mul_rows<4>(nNo, rowPtr, colPtr, KL, U, KLU); break;
+    default: throw std::runtime_error("[fsils_spar_mul_sv_ss] dof must not exceed consts::maxNSD");
   }
 
   fsils_commuv(lhs, dof+1, KLU);
