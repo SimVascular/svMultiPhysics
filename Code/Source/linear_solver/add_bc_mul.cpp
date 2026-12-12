@@ -26,7 +26,8 @@ double coupling_coefficient(const FSILS_faceType &face,
     return face.res;
   }
 
-  if (op_Type == BcopType::BCOP_TYPE_PRE) {
+  if (op_Type == BcopType::BCOP_TYPE_PRE ||
+      op_Type == BcopType::BCOP_TYPE_PRE_SYM) {
     return -face.res / (1.0 + (face.res * face.nS));
   }
 
@@ -48,6 +49,19 @@ void add_bc_mul(const FSILS_lhsType &lhs, const BcopType op_Type,
 
     if (face.coupledFlag) {
       has_coupled_face = true;
+
+      // With the scaled unit pressure load, over the nodes this process owns
+      if (op_Type == BcopType::BCOP_TYPE_PRE_SYM) {
+        for (int a = 0; a < face.nNo; a++) {
+          int Ac = face.glob(a);
+          if (Ac < lhs.mynNo) {
+            for (int i = 0; i < num_components; i++) {
+              S(faIn) = S(faIn) + face.scaled_unit_pressure_load(i, a) * X(i, Ac);
+            }
+          }
+        }
+        continue;
+      }
 
       for (int a = 0; a < face.scaled_flowrate_derivative.ncols(); a++) {
         int Ac = face.flowrate_derivative_node_indices(a);

@@ -16,7 +16,9 @@ using namespace fsi_linear_solver;
 ///
 /// where coef is face.res when adding the contribution to the product, and
 /// -face.res / (1 + face.res * face.nS) when computing the contribution to
-/// the preconditioner.
+/// the preconditioner. BCOP_TYPE_PRE_SYM uses the scaled unit pressure load in
+/// place of the scaled flow rate derivative, which keeps the preconditioner
+/// symmetric when the two differ, as the conjugate gradient method requires.
 ///
 /// For reference, see
 /// Moghadam et al. 2013 eq. 27 (https://doi.org/10.1016/j.jcp.2012.07.035) and

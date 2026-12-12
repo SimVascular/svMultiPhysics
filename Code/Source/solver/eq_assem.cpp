@@ -304,11 +304,16 @@ void fsi_ls_upd(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const S
   int nNo = lFa.nNo;
 
   // Load that a unit pressure on the face puts on each node: the surface
-  // integral of the shape function times the normal vector. It is taken in
-  // the intermediate configuration, where the residual of the follower
-  // pressure load is assembled.
+  // integral of the shape function times the spatial profile of the pressure
+  // times the normal vector. It is taken in the intermediate configuration,
+  // where the residual of the follower pressure load is assembled.
   Array<double> unit_pressure_load(nsd, tnNo);
   Array<double> unit_pressure_load_on_face_nodes(nsd, nNo);
+
+  Vector<double> profile(tnNo);
+  for (int a = 0; a < nNo; a++) {
+    profile(lFa.gN(a)) = lBc.gx(a);
+  }
 
   const auto &eq = com_mod.eq[com_mod.cEq];
   const auto &Yn = solutions.current.get_velocity();
@@ -345,11 +350,16 @@ void fsi_ls_upd(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const S
           nn::gnnb(com_mod, lFa, e, g, Nx, solutions,
                    MechanicalConfigurationType::intermediate_timestep, eq.s);
 
+      double profile_g = 0.0;
+      for (int a = 0; a < lFa.eNoN; a++) {
+        profile_g += lFa.N(a, g) * profile(lFa.IEN(a, e));
+      }
+
       for (int a = 0; a < lFa.eNoN; a++) {
         int Ac = lFa.IEN(a,e);
         for (int i = 0; i < nsd; i++) {
           unit_pressure_load(i, Ac) +=
-              lFa.N(a, g) * lFa.w(g) * n_intermediate(i);
+              lFa.N(a, g) * lFa.w(g) * profile_g * n_intermediate(i);
           flowrate_derivative(i, Ac) += lFa.N(a, g) * lFa.w(g) * n(i);
         }
       }
