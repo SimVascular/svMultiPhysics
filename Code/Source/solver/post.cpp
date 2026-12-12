@@ -1950,7 +1950,11 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
       if (prestrained) {
         F0 = (fs.nG == lM.nG) ? lM.prestrain.get(g, e) : lM.prestrain.get_mean(e);
         if (lM.fibers.has_fibers()) {
-          eigen_view_mutable(fibers) = (F0.inverse() * eigen_view<nsd>(fibers)).colwise().normalized();
+          auto fibers0 = eigen_view_mutable(fibers);
+          fibers0 = F0.inverse() * fibers0;
+          for (int k = 0; k < fibers0.cols(); k++) {
+            fibers0.col(k).normalize();
+          }
         }
       }
       const Matrix<nsd> F = (Im + disp * Nxm.transpose()) * F0;
