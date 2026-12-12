@@ -40,15 +40,10 @@ LPNSolverInterface::~LPNSolverInterface()
 void LPNSolverInterface::load_library(const std::string& interface_lib)
 {
   library_handle_ = dlopen(interface_lib.c_str(), RTLD_LAZY);
-  if (!library_handle_) {
-    throw svmp::CoreException(
-        std::string("[LPNSolverInterface] Could not load shared library '") +
-        interface_lib + "': " + dlerror(),
-        svmp::StatusCode::DependencyError,
-        __FILE__,
-        __LINE__,
-        __func__);
-  }
+  svmp::throw_if<svmp::DependencyException>(
+      library_handle_ == nullptr,
+      std::string("[LPNSolverInterface] Could not load shared library '") +
+          interface_lib + "': " + (library_handle_ ? "" : dlerror()));
 
   // Clear any existing error.
   dlerror();
@@ -56,15 +51,10 @@ void LPNSolverInterface::load_library(const std::string& interface_lib)
   auto load_sym = [&](const char* name) -> void* {
     void* sym = dlsym(library_handle_, name);
     const char* err = dlerror();
-    if (err) {
-      throw svmp::CoreException(
-          std::string("[LPNSolverInterface] Could not find the 0D interface function '") +
-          name + "' in the shared library '" + interface_lib + "': " + err,
-          svmp::StatusCode::DependencyError,
-          __FILE__,
-          __LINE__,
-          __func__);
-    }
+    svmp::throw_if<svmp::DependencyException>(
+        err != nullptr,
+        std::string("[LPNSolverInterface] Could not find the 0D interface function '") +
+            name + "' in the shared library '" + interface_lib + "': " + (err ? err : ""));
     return sym;
   };
 
