@@ -1,0 +1,30 @@
+name: Regression Tool Tests
+
+on:
+  pull_request:
+    paths:
+      - 'utilities/compare_histor.py'
+      - 'utilities/compare_nodes.py'
+      - 'utilities/tests/**'
+      - 'utilities/requirements-regression.txt'
+      - '.github/workflows/regression-tool-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Set up Python environment
+        run: |
+          python -m venv "$RUNNER_TEMP/regression-venv"
+          "$RUNNER_TEMP/regression-venv/bin/python" -m pip install -r utilities/requirements-regression.txt
+      - name: Run regression tool tests
+        run: |
+          "$RUNNER_TEMP/regression-venv/bin/python" -m unittest discover -s utilities/tests -v
