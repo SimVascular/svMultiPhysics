@@ -2361,6 +2361,15 @@ void read_ls(Simulation* simulation, EquationParameters* eq_params, consts::Solv
     LinearAlgebra::check_equation_compatibility(domain.phys,  lEq.linear_algebra_type, lEq.linear_algebra_assembly_type);
   }
 
+  // PETSc reads its options file from lEq.ls.config.
+  lEq.ls.config = linear_algebra.configuration_file();
+
+  if (lEq.linear_algebra_type == LinearAlgebraType::petsc && !lEq.ls.config.empty() &&
+      !std::filesystem::exists(lEq.ls.config)) {
+    throw std::runtime_error("[svMultiPhysics] ERROR: The PETSc configuration file '" + lEq.ls.config +
+        "' given in <Configuration_file> for equation '" + eq_params->type() + "' does not exist.");
+  }
+
   if (!solver_type_defined) {
     return;
   } 
@@ -2396,6 +2405,12 @@ void read_ls(Simulation* simulation, EquationParameters* eq_params, consts::Solv
 
     lEq.FSILS.GM.sD = lEq.FSILS.RI.sD;
   } 
+
+  // PETSc reads the tolerances and the Krylov space dimension from lEq.ls,
+  // FSILS and Trilinos from lEq.FSILS.RI.
+  lEq.ls.relTol = lEq.FSILS.RI.relTol;
+  lEq.ls.absTol = lEq.FSILS.RI.absTol;
+  lEq.ls.sD = lEq.FSILS.RI.sD;
 
   #ifdef debug_read_ls
   dmsg << "Done " << " ";
