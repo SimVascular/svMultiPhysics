@@ -303,13 +303,10 @@ ci_check_installed_svmultiphysics_mpi() {
 ci_run_installed_svmultiphysics_tests() {
   local result_file="$1"
   local conda_executable="${2:-conda}"
-  local executable interface
+  local executable
 
-  read -r executable interface < <(ci_installed_svmultiphysics_paths) || return 1
+  read -r executable _ < <(ci_installed_svmultiphysics_paths) || return 1
   mkdir -p "$(dirname "$result_file")"
-  # The sv0D test cases leave the interface library folder unset, so the
-  # solver's dlopen finds the installed library through LD_LIBRARY_PATH.
-  export LD_LIBRARY_PATH="$(dirname "$interface")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export SVMP_SOLVER_EXECUTABLE="$executable"
   (
     cd "${GITHUB_WORKSPACE}/tests"

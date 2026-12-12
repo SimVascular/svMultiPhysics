@@ -365,6 +365,11 @@ jobs:
         shell: bash
         run: |
           source "${GITHUB_WORKSPACE}/.github/actions/ci-helpers.sh"
+          # The svZeroDSolver package doesn't register its library folder with
+          # the dynamic loader, so the sv0D test cases find the interface
+          # library through LD_LIBRARY_PATH.
+          read -r _ interface < <(ci_installed_svmultiphysics_paths)
+          export LD_LIBRARY_PATH="$(dirname "${interface}")${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
           ci_run_installed_svmultiphysics_tests \
             "${GITHUB_WORKSPACE}/test-results/${SVMP_SOLVER_CONFIGURATION}.xml" \
             /opt/conda/bin/conda
