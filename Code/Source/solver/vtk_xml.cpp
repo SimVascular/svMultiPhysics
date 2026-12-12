@@ -754,9 +754,9 @@ void read_vtus(Simulation* simulation, Array<double>& lA, Array<double>& lY, Arr
       Array<double> tmpGS;
 
       switch (oGrp) {
-        case OutputNameType::outGrp_A: 
-        case OutputNameType::outGrp_Y:
-        case OutputNameType::outGrp_D:
+        case OutputGroupType::acceleration:
+        case OutputGroupType::unknowns:
+        case OutputGroupType::displacement:
           if (l > 1) {
             tmpGS.resize(maxNSD,nNo);
           } else {
@@ -793,7 +793,7 @@ void read_vtus(Simulation* simulation, Array<double>& lA, Array<double>& lY, Arr
       }
 
       switch (oGrp) {
-        case OutputNameType::outGrp_A:
+        case OutputGroupType::acceleration:
           for (int i = 0; i < l; i++) {
             for (int j = 0; j < gtnNo; j++) {
               lA(i+s,j) = tmpGS(i,j);
@@ -801,7 +801,7 @@ void read_vtus(Simulation* simulation, Array<double>& lA, Array<double>& lY, Arr
           }
         break;
 
-        case OutputNameType::outGrp_Y:
+        case OutputGroupType::unknowns:
           for (int i = 0; i < l; i++) {
             for (int j = 0; j < gtnNo; j++) {
               lY(i+s,j) = tmpGS(i,j);
@@ -809,7 +809,7 @@ void read_vtus(Simulation* simulation, Array<double>& lA, Array<double>& lY, Arr
           }
         break;
 
-        case OutputNameType::outGrp_D:
+        case OutputGroupType::displacement:
           for (int i = 0; i < l; i++) {
             for (int j = 0; j < gtnNo; j++) {
               lD(i+s,j) = tmpGS(i,j);
@@ -974,7 +974,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
       dmsg << "oGrp: " << oGrp;
       #endif
 
-      if (oGrp == OutputNameType::outGrp_fN) {
+      if (oGrp == OutputGroupType::fN) {
         nFn = 1;
         for (int iM = 0; iM < nMsh; iM++) {
           nFn = std::max(nFn,
@@ -987,8 +987,8 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
         outDof = outDof + eq.output[iOut].l;
       }
 
-      if (oGrp == OutputNameType::outGrp_J || oGrp == OutputNameType::outGrp_mises ||
-          oGrp == OutputNameType::outGrp_I1) { 
+      if (oGrp == OutputGroupType::jacobian || oGrp == OutputGroupType::mises ||
+          oGrp == OutputGroupType::I1) { 
         nOute = nOute + 1;
       }
     }
@@ -1109,11 +1109,11 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
         Vector<double> tmpVe;
 
         switch (oGrp) {
-          case OutputNameType::outGrp_NA:
+          case OutputGroupType::NA:
             throw std::runtime_error("Undefined output grp in VTK");
           break;
 
-          case OutputNameType::outGrp_A:
+          case OutputGroupType::acceleration:
             for (int a = 0; a < msh.nNo; a++) {
               int Ac = msh.gN(a);
               for (int i = 0; i < l; i++) {
@@ -1122,7 +1122,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           break;
 
-          case OutputNameType::outGrp_Y:
+          case OutputGroupType::unknowns:
             if (eq.phys != EquationType::phys_heatF) {
                 for (int a = 0; a < msh.nNo; a++) {
                     int Ac = msh.gN(a);
@@ -1149,9 +1149,9 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           break;
 
-          case OutputNameType::outGrp_D:
+          case OutputGroupType::displacement:
             #ifdef debug_write_vtus 
-            dmsg << "case " << " outGrp_D ";
+            dmsg << "case " << " displacement ";
             dmsg << "is: " << is;
             dmsg << "ie: " << ie;
             dmsg << "s: " << s;
@@ -1166,15 +1166,15 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           break;
 
-          case OutputNameType::outGrp_ionicState:
+          case OutputGroupType::ionicState:
             for (int a = 0; a < msh.nNo; a++) {
               int Ac = msh.gN(a);
               d[iM].x(is, a) = cep_mod.Xion(eq.output[iOut].o, Ac);
             }
             break;
 
-          case OutputNameType::outGrp_WSS:
-          case OutputNameType::outGrp_trac:
+          case OutputGroupType::WSS:
+          case OutputGroupType::trac:
             if (!bpost_computed) {
               wss.resize(maxNSD, msh.nNo);
               trac.resize(maxNSD, msh.nNo);
@@ -1184,18 +1184,18 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
 
             for (int a = 0; a < msh.nNo; a++) {
               for (int i = 0; i < l; i++) {
-                 d[iM].x(i+is,a) = (oGrp == OutputNameType::outGrp_WSS) ? wss(i,a) : trac(i,a);
+                 d[iM].x(i+is,a) = (oGrp == OutputGroupType::WSS) ? wss(i,a) : trac(i,a);
               }
             }
           break;
 
-          case OutputNameType::outGrp_vort: 
-          case OutputNameType::outGrp_eFlx: 
-          case OutputNameType::outGrp_hFlx: 
-          case OutputNameType::outGrp_stInv: 
-          case OutputNameType::outGrp_vortex: 
-          case OutputNameType::outGrp_Visc:
-          case OutputNameType::outGrp_darcyFlux: 
+          case OutputGroupType::vort: 
+          case OutputGroupType::eFlx: 
+          case OutputGroupType::hFlx: 
+          case OutputGroupType::stInv: 
+          case OutputGroupType::vortex: 
+          case OutputGroupType::Visc:
+          case OutputGroupType::darcyFlux: 
             post::post(simulation, msh, tmpV, solutions, oGrp, iEq);
             for (int a = 0; a < msh.nNo; a++) {
               int Ac = msh.gN(a);
@@ -1205,7 +1205,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           break;
 
-          case OutputNameType::outGrp_absV: 
+          case OutputGroupType::absV: 
             for (int a = 0; a < msh.nNo; a++) {
               int Ac = msh.gN(a);
               for (int i = 0; i < l; i++) {
@@ -1214,7 +1214,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           break;
 
-          case OutputNameType::outGrp_fN:
+          case OutputGroupType::fN:
             cOut = cOut - 1;
             tmpV.resize(nFn*nsd,msh.nNo);
             if (msh.fibers.has_fibers()) {
@@ -1236,7 +1236,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             tmpV.resize(consts::maxNSD, msh.nNo);
           break;
 
-          case OutputNameType::outGrp_fA:
+          case OutputGroupType::fA:
             tmpV.resize(1,msh.nNo);
             if (msh.fibers.get_num_directions() >= 2) {
               post::fib_algn_post(simulation, msh, tmpV, solutions, iEq);
@@ -1247,11 +1247,11 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             tmpV.resize(consts::maxNSD, msh.nNo);
           break;
 
-          case OutputNameType::outGrp_stress:
-          case OutputNameType::outGrp_cauchy:
-          case OutputNameType::outGrp_mises:
+          case OutputGroupType::stress:
+          case OutputGroupType::cauchy:
+          case OutputGroupType::mises:
             #ifdef debug_write_vtus 
-            dmsg << "case " << " outGrp_stress";
+            dmsg << "case " << " stress";
             #endif
             tmpV.resize(l,msh.nNo); 
             tmpVe.resize(msh.nEl);
@@ -1280,7 +1280,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
               }
             }
 
-            if (oGrp == OutputNameType::outGrp_mises) {
+            if (oGrp == OutputGroupType::mises) {
               outNamesE[nOute] = "E_VonMises";
               for (int a = 0; a < msh.nEl; a++) {
                 d[iM].xe(nOute,a) = tmpVe(a);
@@ -1291,13 +1291,13 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             tmpV.resize(consts::maxNSD,msh.nNo);
           break;
 
-          case OutputNameType::outGrp_J:
-          case OutputNameType::outGrp_F:
-          case OutputNameType::outGrp_strain:
-          case OutputNameType::outGrp_fS:
-          case OutputNameType::outGrp_I1:
+          case OutputGroupType::jacobian:
+          case OutputGroupType::defGrad:
+          case OutputGroupType::strain:
+          case OutputGroupType::fS:
+          case OutputGroupType::I1:
             #ifdef debug_write_vtus 
-            dmsg << "case " << " outGrp_J";
+            dmsg << "case " << " jacobian";
             #endif
             tmpV.resize(l,msh.nNo); 
             tmpVe.resize(msh.nEl);
@@ -1315,7 +1315,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
               }
             }
 
-            if (oGrp == OutputNameType::outGrp_J) {
+            if (oGrp == OutputGroupType::jacobian) {
               outNamesE[nOute] = "E_Jacobian";
               for (int a = 0; a < msh.nEl; a++) {
                 d[iM].xe(nOute,a) = tmpVe(a);
@@ -1323,7 +1323,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
               nOute = nOute + 1;
             }
 
-            if (oGrp == OutputNameType::outGrp_I1) {
+            if (oGrp == OutputGroupType::I1) {
               outNamesE[nOute] = "E_CG_I1";
               nOute = nOute + 1;
               for (int a = 0; a < msh.nEl; a++) {
@@ -1334,7 +1334,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             tmpV.resize(consts::maxNSD,msh.nNo);
           break;
 
-          case OutputNameType::outGrp_divV:
+          case OutputGroupType::divV:
             tmpV.resize(l,msh.nNo);
             post::div_post(simulation, msh, tmpV, solutions, iEq);
             for (int a = 0; a < msh.nNo; a++) {
@@ -1343,7 +1343,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             tmpV.resize(consts::maxNSD,msh.nNo);
           break;
 
-          case OutputNameType::outGrp_fibStretch: {
+          case OutputGroupType::fibStretch: {
             Vector<double> res(msh.nNo);
             if (msh.fibers.has_fibers()) {
               post::fib_stretch(simulation->com_mod, iEq, msh, solutions.current.get_displacement(), res);
@@ -1353,7 +1353,7 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           } break;
 
-          case OutputNameType::outGrp_fibStretchRate: {
+          case OutputGroupType::fibStretchRate: {
             Vector<double> res(msh.nNo);
             if (msh.fibers.has_fibers()) {
               post::fib_stretch_rate(simulation->com_mod, iEq, msh, solutions, res);
@@ -1363,21 +1363,21 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
             }
           } break;
 
-          case OutputNameType::outGrp_activeTensionFibers: {
+          case OutputGroupType::activeTensionFibers: {
             compute_active_tension();
             for (int a = 0; a < msh.nNo; a++) {
               d[iM].x(is, a) = active_tension_f[a];
             }
           } break;
 
-          case OutputNameType::outGrp_activeTensionSheets: {
+          case OutputGroupType::activeTensionSheets: {
             compute_active_tension();
             for (int a = 0; a < msh.nNo; a++) {
               d[iM].x(is, a) = active_tension_s[a];
             }
           } break;
 
-          case OutputNameType::outGrp_activeTensionNormal: {
+          case OutputGroupType::activeTensionNormal: {
             compute_active_tension();
             for (int a = 0; a < msh.nNo; a++) {
               d[iM].x(is, a) = active_tension_n[a];
