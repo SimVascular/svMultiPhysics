@@ -442,8 +442,8 @@ void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
   // - 'flag' is always false, so this function never applies the approximate
   //   inverse of the operator of the coupled faces (BCOP_TYPE_PRE), and does
   //   not use face.nS, which compute_coupled_face_norms() computes below.
-  //   gmres() and cgrad::schur() do apply it. gmres_s() declares the same
-  //   variable and does not use it.
+  //   gmres() applies it, and so does cgrad::schur() unless the system is
+  //   RCS-scaled. gmres_s() declares the same variable and does not use it.
   // - compute_coupled_face_norms() is called with dof - 1 components. For an
   //   equation with dof == nsd, such as struct, this leaves out the last
   //   component of the face vectors, while add_bc_mul() applies all of them.

@@ -21,7 +21,7 @@ namespace cgrad {
 /// Reproduces 'SUBROUTINE CGRAD_SCHUR(lhs, ls, dof, D, G, L, R)'
 //
 void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<double>& D, 
-    const Array<double>& G, const Vector<double>& L, Vector<double>& R)
+    const Array<double>& G, const Vector<double>& L, Vector<double>& R, const bool symmetric_scaling)
 {
   #define n_debug_schur
   #ifdef debug_schur
@@ -73,8 +73,10 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
     // GP = G * P and SP = L * P
     spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, dof, G, L, P, GP, SP);
 
+    // The coupled faces keep the operator symmetric only if the rows and
+    // columns of the system are scaled alike.
     for (auto& face : lhs.face) {
-      if (face.coupledFlag) {
+      if (face.coupledFlag && symmetric_scaling) {
         auto unCondU = GP;
         add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, GP);
         break;

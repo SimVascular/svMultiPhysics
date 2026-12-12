@@ -57,7 +57,7 @@ void depart(fsi_linear_solver::FSILS_lhsType& lhs, const int nsd, const int dof,
 ///
 /// Ri (dof, lhs.nNo )
 //
-void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_lsType& ls, const int dof, const Array<double>& Val, Array<double>& Ri)
+void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_lsType& ls, const int dof, const Array<double>& Val, Array<double>& Ri, const bool symmetric_scaling)
 {
   using namespace consts;
   using namespace fsi_linear_solver;
@@ -215,7 +215,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     // P = [L + G^t*G]^-1*P
     //
     P_col = P.rcol(i);
-    cgrad::schur(lhs, ls.CG, nsd, Gt, mG, mL, P_col);
+    cgrad::schur(lhs, ls.CG, nsd, Gt, mG, mL, P_col, symmetric_scaling);
     //P.set_col(i, P_col);
 
     // MU1 = G*P

@@ -73,10 +73,12 @@ void bicgsv (fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
     }
 
     spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof, K, P, V);
+    add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, P, V);
     double alpha = rho / dot::fsils_dot_v(dof, mynNo, lhs.commu, Rh, V);
     S = R - alpha*V;
 
     spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof, K, S, T);
+    add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, S, T);
     double omega = norm::fsi_ls_normv(dof, mynNo, lhs.commu, T);
     omega = dot::fsils_dot_v(dof, mynNo, lhs.commu, T, S) / (omega * omega);
 
