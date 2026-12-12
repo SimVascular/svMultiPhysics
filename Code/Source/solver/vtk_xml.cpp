@@ -1325,10 +1325,10 @@ void write_vtus(Simulation* simulation, const SolutionStates& solutions, const b
 
             if (oGrp == OutputGroupType::I1) {
               outNamesE[nOute] = "E_CG_I1";
-              nOute = nOute + 1;
               for (int a = 0; a < msh.nEl; a++) {
                 d[iM].xe(nOute,a) = tmpVe(a);
               }
+              nOute = nOute + 1;
             }
 
             tmpV.resize(consts::maxNSD,msh.nNo);
