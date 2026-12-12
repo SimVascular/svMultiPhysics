@@ -50,7 +50,6 @@ using namespace consts;
 #include "nn_elem_gip.h"
 
 // Define a map type used to set the bounds of element shape functions.
-#include "nn_elem_nn_bnds.h"
 
 namespace {
 
@@ -537,139 +536,6 @@ void get_gn_nxx(const int insd, const int ind2, consts::ElementType eType, const
   evaluate_basis_hessians(insd, ind2, eType, eNoN, gaus_pt, xi, Nxx);
 }
 
-/// @brief Sets bounds on Gauss integration points in parametric space and
-/// bounds on shape functions.
-///
-/// Reproduces the Fortran 'GETNNBNDS' subroutine.
-//
-void get_nn_bnds(const int nsd, consts::ElementType eType, const int eNoN, Array<double>& xib, Array<double>& Nb)
-{
-  using namespace consts;
-
-  for (int i = 0; i < nsd; i++) {
-    xib(0,i) = -1.0; 
-    xib(1,i) = 1.0; 
-  }
-
-  for (int i = 0; i < eNoN; i++) {
-    Nb(0,i) = 0.0; 
-    Nb(1,i) = 1.0; 
-  }
-
-  switch (eType) {
-
-    case ElementType::HEX20:
-      for (int i = 0; i < 20; i++) {
-        Nb(0,i) = -0.125;
-      }
-    break;
-
-    case ElementType::HEX27:
-      for (int i = 0; i < 20; i++) {
-        Nb(0,i) = -0.125;
-      }
-      Nb(0,26) = 0.0;
-    break;
-
-    case ElementType::LIN2:
-      Nb(0,0) = -0.125;
-      Nb(0,1) = -0.125;
-      Nb(0,2) = 0.0;
-    break;
-
-    case ElementType::QUD8:
-      for (int i = 0; i < 8; i++) {
-        Nb(0,i) = -0.125;
-      }
-    break;
-
-    case ElementType::QUD9:
-      for (int i = 0; i < 8; i++) {
-        Nb(0,i) = -0.125;
-      }
-      Nb(0,8) = 0.0;
-    break;
-
-    case ElementType::TET4:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-    break;
-
-    case ElementType::TET10:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-
-      for (int i = 0; i < 4; i++) {
-        Nb(0,i) = -0.125;
-      }
-      for (int i = 4; i < 10; i++) {
-        Nb(1,i) = 4.0;
-      }
-    break;
-
-    case ElementType::TRI3:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-    break;
-
-    case ElementType::TRI6:
-      for (int i = 0; i < nsd; i++) {
-        xib(0,i) = 0.0; 
-      }
-
-      for (int i = 0; i < 3; i++) {
-        Nb(0,i) = -0.125;
-      }
-
-      for (int i = 3; i < 6; i++) {
-        Nb(1,i) = 4.0;
-      }
-    break;
-
-    case ElementType::WDG:
-      xib(0,0) = 0.0;
-      xib(0,1) = 0.0;
-    break;
-
-    default:
-    break;
-  }
-
-  // Add a small tolerance around the bounds
-  double tol = 1.0E-4;
-  for (int i = 0; i < nsd; i++) {
-    xib(0,i) -= tol; 
-    xib(1,i) += tol; 
-  }
-
-  for (int i = 0; i < eNoN; i++) {
-    Nb(0,i) -= tol; 
-    Nb(1,i) += tol; 
-  }
-}
-
-/// @brief Sets bounds on Gauss integration points in parametric space and
-/// bounds on shape functions.
-///
-/// Modifies:
-///   mesh % xib(2,nsd) - Bounds on Gauss integration points in parametric space
-///   mesh % Nb(2,mesh % eNoN) - Bounds on shape functions
-/// 
-///
-/// Replicates Fortran SUBROUTINE GETNNBNDS.
-//
-void get_nn_bnds(const ComMod& com_mod, mshType& mesh)
-{
-  int nsd = com_mod.nsd;
-  auto eType = mesh.eType;
-  int eNoN = mesh.eNoN;
-
-  get_nn_bnds(nsd, eType, eNoN, mesh.xib, mesh.Nb);
-}
-
 /// @brief Reference coordinates of the nodes of a parent element.
 ///
 /// 'xi(i,a)' is the i-th reference coordinate of solver-local node 'a', in the
@@ -710,55 +576,108 @@ void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Arr
   }
 }
 
-void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
-    const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
-    Vector<double>& N, Array<double>& Nx)
+namespace {
+
+/// @brief The indices in the parent element of its nodes, listed with the nodes
+/// of a face element first, in the order of the face element, and the other
+/// nodes after.
+///
+/// @param[in] com_mod The common module.
+/// @param[in] lFa The boundary face.
+/// @param[in] e The face-local index of the face element.
+/// @param[in] eNoNb The number of nodes of the face element.
+Vector<int> parent_node_order(const ComMod& com_mod, const faceType& lFa, const int e, const int eNoNb)
 {
-  #define n_debug_get_nnx 
-  #ifdef debug_get_nnx 
-  DebugMsg dmsg(__func__, com_mod.cm.idcm());
-  dmsg.banner();
-  dmsg << "eType: " << eType;
-  dmsg << "eNoN: " << eNoN;
-  dmsg << "xl: " << xl;
-  dmsg << "xib: " << xib;
-  dmsg << "Nb: " << Nb;
-  dmsg << "xp: " << xp;
-  #endif
+  const auto& msh = com_mod.msh[lFa.iM];
+  const int eNoN = msh.eNoN;
+  const int Ec = lFa.gE(e);
 
-  bool l1;
-  get_xi(nsd, eType, eNoN, xl, xp, xi, l1); 
+  Vector<int> ptr(eNoN);
+  std::vector<bool> setIt(eNoN);
 
-  // Check if parameteric coordinate is within bounds
-  int j = 0;
+  // Creating a ptr list that contains pointer to the nodes of elements
+  // that are at the face at the beginning of the list and the rest at
+  // the end
+  //
+  std::fill(setIt.begin(), setIt.end(), true);
 
-  for (int i = 0; i < nsd; i++) { 
-    if (xi(i) >= xib(0,i) && xi(i) <= xib(1,i)) {
-      j = j + 1;
+  for (int a = 0; a < eNoNb; a++) {
+    int Ac = lFa.IEN(a,e);
+    int b = 0;
+    bool found_node = false;
+
+    for (int ib = 0; ib < eNoN; ib++) {
+      b = ib;
+      if (setIt[ib]) {
+        int Bc = msh.IEN(ib,Ec);
+        if (Bc == Ac) {
+          found_node = true;
+          break;
+        }
+      }
+    }
+
+    if (!found_node) {
+      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::nn] ERROR: The '" + lFa.name + "' face node " +
+              std::to_string(Ac) + " could not be matched to a node in the '" +
+              msh.name + "' volume mesh.");
+    }
+
+    ptr(a) = b;
+    setIt[b] = false;
+  }
+
+  int a = eNoNb;
+
+  for (int b = 0; b < eNoN; b++) {
+    if (setIt[b]) {
+      ptr(a) = b;
+      a = a + 1;
     }
   }
 
-  bool l2 = (j == nsd);
+  return ptr;
+}
 
-  get_gnn(nsd, eType, eNoN, xi, N, Nx);
+} // namespace
 
-  // Check if shape functions are within bounds and sum to unity
-  j = 0;
-  double rt = 0.0;
+/// @brief Reference coordinates, in the parent element, of the Gauss points of
+/// a face element.
+///
+/// Column 'g' of the returned (nsd x lFa.nG) array holds the reference
+/// coordinates of Gauss point 'g' of face element 'e' within its parent
+/// element, in the same node ordering and the same reference coordinates
+/// 'get_gnn' uses for the parent element type.
+///
+/// A face of a reference element is flat, so the reference coordinates are a
+/// linear function on it. The face shape functions reproduce linear functions,
+/// so they interpolate the coordinates exactly from their values at the face
+/// nodes, which 'get_nodal_xi' gives. The result depends only on the element
+/// type and on which of its faces the face element is, so it is exact on
+/// curved and distorted elements anywhere in the mesh.
+//
+Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e)
+{
+  const int nsd = com_mod.nsd;
+  const auto& msh = com_mod.msh[lFa.iM];
 
-  for (int i = 0; i < eNoN; i++) {
-    rt = rt + N(i);
-    if (N(i) > Nb(0,i) && N(i) < Nb(1,i)) {
-      j = j + 1;
+  Array<double> xiN(nsd, msh.eNoN);
+  get_nodal_xi(nsd, msh.eType, msh.eNoN, xiN);
+
+  // Face node 'a' is node ptr(a) of the parent element
+  const auto ptr = parent_node_order(com_mod, lFa, e, lFa.eNoN);
+
+  Array<double> xi(nsd, lFa.nG);
+
+  for (int g = 0; g < lFa.nG; g++) {
+    for (int a = 0; a < lFa.eNoN; a++) {
+      for (int i = 0; i < nsd; i++) {
+        xi(i,g) += lFa.N(a,g) * xiN(i,ptr(a));
+      }
     }
   }
 
-  bool l3 = (j == eNoN);
-  bool l4 = (rt >= 0.9999) && (rt <= 1.0001);
-
-  l1 = (l1 && l2 && l3 && l4);
-
-  svmp::throw_if<fe::InvalidArgumentException>(!l1, "Error in computing shape functions");
+  return xi;
 }
 
 /// @brief Inverse maps {xp} to {$\xi$} in an element with coordinates {xl} using Newton's method
@@ -976,49 +895,7 @@ void get_mesh_element_nodes(const ComMod &com_mod, const faceType &lFa,
   int eNoN = msh.eNoN;
 
   lX.resize(nsd,eNoN);
-  ptr.resize(eNoN);
-  std::vector<bool> setIt(eNoN);
-
-  // Creating a ptr list that contains pointer to the nodes of elements
-  // that are at the face at the beginning of the list and the rest at
-  // the end
-  //
-  std::fill(setIt.begin(), setIt.end(), true);
-
-  for (int a = 0; a < eNoNb; a++) {
-    int Ac = lFa.IEN(a,e);
-    int b = 0;
-    bool found_node = false;
-
-    for (int ib = 0; ib < eNoN; ib++) {
-      b = ib;
-      if (setIt[ib]) {
-        int Bc = msh.IEN(ib,Ec);
-        if (Bc == Ac) {
-          found_node = true;
-          break;
-        }
-      }
-    }
-
-    if (!found_node) {
-      svmp::raise<fe::InvalidArgumentException>("[svMultiPhysics::gnnb] ERROR: The '" + lFa.name + "' face node " +
-              std::to_string(Ac) + " could not be matched to a node in the '" +
-              msh.name + "' volume mesh.");
-    }
-
-    ptr(a) = b;
-    setIt[b] = false;
-  }
-
-  int a = eNoNb;
-
-  for (int b = 0; b < eNoN; b++) {
-    if (setIt[b]) {
-      ptr(a) = b;
-      a = a + 1;
-    }
-  }
+  ptr = parent_node_order(com_mod, lFa, e, eNoNb);
 
   // Correcting the geometry if mesh is moving or if we want the 
   // area-weighted normal in a different configuration
@@ -1129,8 +1006,8 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     }
   }
 
-  // Finding the sign of the outward normal. 'a' locates on the face and 'b'
-  // in the interior of the element. v points outward along ba
+  // 'a' is the first node of the face and 'b' the first node of the element
+  // off the face, so v points from the element through the face.
   //
   int a = ptr(0);
   int b = ptr(lFa.eNoN);
@@ -1140,7 +1017,41 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     v(i) = lX(i, a) - lX(i, b);
   }
 
-  const double outward_sign = (utils::cross(xXi) * v < 0.0) ? -1.0 : 1.0;
+  // The sign turns the normal at the Gauss point to the side of 'outward', the
+  // normal of the flat face through the corner nodes, which is itself turned
+  // to the side of v so that it points out of the element. 'outward' is the
+  // same at every Gauss point of the face, and the normal at a Gauss point of
+  // a curved face gets the right sign as long as it stays within 90 degrees
+  // of 'outward'.
+  //
+  Vector<double> outward(v);
+
+  if (insd > 0) {
+    // 'outward' is the cross product of two tangents of the flat face: the
+    // edges from the first corner, or the diagonals of a quadrilateral (the
+    // corners come first in the face node ordering).
+    const bool quadrilateral = (lFa.eType == ElementType::QUD4) ||
+        (lFa.eType == ElementType::QUD8) || (lFa.eType == ElementType::QUD9);
+    Array<double> corner_tangents(nsd, insd);
+
+    for (int i = 0; i < nsd; i++) {
+      if (quadrilateral) {
+        corner_tangents(i,0) = lX(i, ptr(2)) - lX(i, ptr(0));
+        corner_tangents(i,1) = lX(i, ptr(3)) - lX(i, ptr(1));
+      } else {
+        for (int k = 0; k < insd; k++) {
+          corner_tangents(i,k) = lX(i, ptr(k+1)) - lX(i, ptr(0));
+        }
+      }
+    }
+
+    outward = utils::cross(corner_tangents);
+    if (outward * v < 0.0) {
+      outward = -outward;
+    }
+  }
+
+  const double outward_sign = (utils::cross(xXi) * outward < 0.0) ? -1.0 : 1.0;
 
   return {xXi, outward_sign};
 }
@@ -1502,8 +1413,6 @@ void gn_nxx(const int l, const int eNoN, const int nsd, const int insd, Array<do
 ///   mesh % xi(insd,mesh % nG) - Gauss integration points in parametric space
 ///   mesh % N(mesh % eNoN,mesh % nG) - Parent shape function
 ///   mesh % Nx(insd, mesh % eNoN, mesh % nG) - Parent shape functions gradient
-///   mesh % xib(2,nsd) - Bounds on Gauss integration points in parametric space
-///   mesh % Nb(2,mesh % eNoN) - Bounds on shape functions
 //
 void select_ele(const ComMod& com_mod, mshType& mesh)
 {
@@ -1545,11 +1454,6 @@ void select_ele(const ComMod& com_mod, mshType& mesh)
   for (int g = 0; g < mesh.nG; g++) {
     get_gnn(g, mesh);
   }
-
-  // Create bounds on Gauss integration points and shape functions.
-  mesh.xib = Array<double>(2, com_mod.nsd); 
-  mesh.Nb = Array<double>(2, mesh.eNoN); 
-  get_nn_bnds(com_mod, mesh);
 }
 
 /// @brief Set face properties for the input element type. 

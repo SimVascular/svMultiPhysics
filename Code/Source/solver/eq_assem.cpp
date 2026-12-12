@@ -185,7 +185,6 @@ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const
   const int iM = lFa.iM;
   const auto& msh = com_mod.msh[iM];
   const int eNoN = msh.eNoN;
-  const int eNoNb = lFa.eNoN;
 
   auto& eq = com_mod.eq[cEq];
   auto& cDmn = com_mod.cDmn;
@@ -230,24 +229,16 @@ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const
       }
     }
 
-    // Initialize parameteric coordinate for Newton's iterations
-    Vector<double> xi0(nsd);
-    for (int g = 0; g < msh.nG; g++) {
-      xi0 = xi0 + msh.xi.col(g);
-    }
-    xi0 = xi0 / static_cast<double>(msh.nG);
+    // Reference coordinates of the Gauss points in the parent element, where
+    // the shape functions of the parent element and their derivatives are
+    // evaluated.
+    const auto xi_g = nn::get_parent_xi(com_mod, lFa, e);
 
     for (int g = 0; g < lFa.nG; g++) {
-      Vector<double> xp(nsd);
       double Jac;
 
-      for (int a = 0; a < eNoNb; a++) {
-        int Ac = lFa.IEN(a,e);
-        xp = xp + com_mod.x.col(Ac) * lFa.N(a,g);
-      }
-
-      auto xi = xi0;
-      nn::get_nnx(nsd, msh.eType, eNoN, xl, msh.xib, msh.Nb, xp, xi, N, Nxi);
+      auto xi = xi_g.col(g);
+      nn::get_gnn(nsd, msh.eType, eNoN, xi, N, Nxi);
 
       if (g == 0 || !msh.lShpF) {
         Array<double> ksix(nsd,nsd);

@@ -162,9 +162,7 @@ void fsType::destroy()
 
   w.clear();
   xi.clear();
-  xib.clear();
   N.clear();
-  Nb.clear();
   Nx.clear();
   Nxx.clear();
 }

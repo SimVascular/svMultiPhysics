@@ -1867,10 +1867,8 @@ void remesh_restart(Simulation* simulation)
       msh.nW.clear();
       msh.w.clear();
       msh.xi.clear();
-      msh.xib.clear();
       msh.x.clear();
       msh.N.clear();
-      msh.Nb.clear();
       msh.nV.clear();
       msh.Nx.clear();
       msh.Nxx.clear();

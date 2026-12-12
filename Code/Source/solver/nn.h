@@ -25,14 +25,9 @@ namespace nn {
   void get_gn_nxx(const int insd, const int ind2, consts::ElementType eType, const int eNoN, const int gaus_pt,
     const Array<double>& xi, Array3<double>& Nxx);
 
-  void get_nn_bnds(const int nsd, consts::ElementType eType, const int eNoN, Array<double>& xib, Array<double>& Nb);
-  void get_nn_bnds(const ComMod& com_mod, mshType& mesh);
-
   void get_nodal_xi(const int insd, consts::ElementType eType, const int eNoN, Array<double>& xi);
 
-  void get_nnx(const int nsd, const consts::ElementType eType, const int eNoN, const Array<double>& xl, 
-      const Array<double>& xib, const Array<double>& Nb, const Vector<double>& xp, Vector<double>& xi, 
-      Vector<double>& N, Array<double>& Nx);
+  Array<double> get_parent_xi(const ComMod& com_mod, const faceType& lFa, const int e);
 
   void get_xi(const int nsd, consts::ElementType eType, const int eNoN, const Array<double>& xl, const Vector<double>& xp, 
     Vector<double>& xi, bool& flag);

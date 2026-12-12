@@ -98,6 +98,8 @@
    <Add_BC name="wall" >
       <Type> Dir </Type>
       <Time_dependence> Steady </Time_dependence>
+      <Weakly_applied> true </Weakly_applied>
+      <Penalty_parameter> 1000.0 </Penalty_parameter>
       <Value> 0.0 </Value>
    </Add_BC>
 
