@@ -96,13 +96,10 @@ if(SV_USE_TRILINOS)
     list(JOIN _missing_trilinos_packages ", " _missing_trilinos_packages)
     MESSAGE(FATAL_ERROR "SV_USE_TRILINOS is ON, but the Trilinos at ${Trilinos_DIR} lacks the packages: ${_missing_trilinos_packages}")
   endif()
-
-  set(USE_TRILINOS 1)
-
 endif()
 
 # add trilinos flags and defines
-if(USE_TRILINOS)
+if(SV_USE_TRILINOS)
   ADD_DEFINITIONS(-DWITH_TRILINOS)
 endif()
 
@@ -314,7 +311,7 @@ set(CSRCS
   #   set(CSRCS ${CSRCS} petsc_linear_solver.h petsc_linear_solver.c)
   #endif()
 
-if(USE_TRILINOS)
+if(SV_USE_TRILINOS)
   #set(CSRCS ${CSRCS} trilinos_linear_solver.cpp)
 
   # trilinos directories and libraries
@@ -353,7 +350,7 @@ if(SV_MPI_EXTRA_LIBRARY)
   target_link_libraries(${SV_MULTIPHYSICS_EXE} ${SV_MPI_EXTRA_LIBRARY})
 endif()
 
-if(USE_TRILINOS)
+if(SV_USE_TRILINOS)
   target_link_libraries(${SV_MULTIPHYSICS_EXE} ${Trilinos_LIBRARIES} ${Trilinos_TPL_LIBRARIES})
 endif()
 
@@ -410,7 +407,7 @@ if(ENABLE_UNIT_TEST)
   target_include_directories(run_all_unit_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/physics/electrophysiology/src)
   
-  if(USE_TRILINOS)
+  if(SV_USE_TRILINOS)
     target_link_libraries(run_all_unit_tests ${Trilinos_LIBRARIES} ${Trilinos_TPL_LIBRARIES})
   endif()
 
