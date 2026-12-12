@@ -29,7 +29,7 @@ namespace ns_solver {
 /// Modifies: no globals
 //
 void depart(fsi_linear_solver::FSILS_lhsType& lhs, const int nsd, const int dof, const int nnz, 
-    const Array<double>& Val, Array<double>& Gt, Array<double>& mK, Array<double>& mG, Array<double>& mD, Vector<double>& mL)
+    const Array<double>& Val, Array<double>& Gt, Array<int>& GtRow, Vector<int>& GtCol, Array<double>& mK, Array<double>& mG, Array<double>& mD, Vector<double>& mL)
 {
   for (int i = 0; i < nnz; i++) {
     for (int a = 0; a < nsd; a++) {
@@ -42,12 +42,24 @@ void depart(fsi_linear_solver::FSILS_lhsType& lhs, const int nsd, const int dof,
     mL(i) = Val(nsd*dof+nsd,i);
   }
 
-  // Gt = -G^T, so entry i takes the G block of its transposed entry.
-  for (int i = 0; i < nnz; i++) {
-    int j = lhs.transPtr(i);
-    for (int m = 0; m < nsd; m++) {
-      Gt(m,i) = j < 0 ? 0.0 : -mG(m,j);
+  // Gt = -G^T, so entry i takes the G block of its transposed entry. Exactly zero
+  // blocks (e.g. Dirichlet columns) are omitted; GtRow and GtCol index the rest in
+  // the column order of lhs, so the Schur product sums in the same order.
+  int k = 0;
+  for (int a = 0; a < lhs.nNo; a++) {
+    GtRow(0,a) = k;
+    for (int i = lhs.rowPtr(0,a); i <= lhs.rowPtr(1,a); i++) {
+      int j = lhs.transPtr(i);
+      bool zero = true;
+      for (int m = 0; m < nsd; m++) {
+        Gt(m,k) = j < 0 ? 0.0 : -mG(m,j);
+        zero = zero && Gt(m,k) == 0.0;
+      }
+      if (!zero) {
+        GtCol(k++) = lhs.colPtr(i);
+      }
     }
+    GtRow(1,a) = k - 1;
   }
 }
 
@@ -149,6 +161,8 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
 
   if (mK.nrows() != nsd*nsd || mK.ncols() != nnz || U.ncols() != nNo || U.nslices() != iB) {
     Gt.resize(nsd,nnz);
+    ls.GtRow.resize(2,nNo);
+    ls.GtCol.resize(nnz);
     mK.resize(nsd*nsd,nnz);
     mG.resize(nsd,nnz);
     mD.resize(nsd,nnz);
@@ -163,7 +177,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
   //
   // Modfies: Gt, mK, mG, mD, and mL.
   //
-  depart(lhs, nsd, dof, nnz, Val, Gt, mK, mG, mD, mL);
+  depart(lhs, nsd, dof, nnz, Val, Gt, ls.GtRow, ls.GtCol, mK, mG, mD, mL);
 
   // Computes lhs.face[].nS for each face.
   //
@@ -215,7 +229,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     // P = [L + G^t*G]^-1*P
     //
     P_col = P.rcol(i);
-    cgrad::schur(lhs, ls.CG, nsd, Gt, mG, mL, P_col);
+    cgrad::schur(lhs, ls.CG, nsd, Gt, ls.GtRow, ls.GtCol, mG, mL, P_col);
     //P.set_col(i, P_col);
 
     // MU1 = G*P

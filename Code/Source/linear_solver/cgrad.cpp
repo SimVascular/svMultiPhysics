@@ -21,7 +21,7 @@ namespace cgrad {
 /// Reproduces 'SUBROUTINE CGRAD_SCHUR(lhs, ls, dof, D, G, L, R)'
 //
 void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<double>& D, 
-    const Array<double>& G, const Vector<double>& L, Vector<double>& R)
+    const Array<int>& DrowPtr, const Vector<int>& DcolPtr, const Array<double>& G, const Vector<double>& L, Vector<double>& R)
 {
   #define n_debug_schur
   #ifdef debug_schur
@@ -82,7 +82,7 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
     }
 
     // DGP = K * GP
-    spar_mul::fsils_spar_mul_vs(lhs, lhs.rowPtr, lhs.colPtr, dof, D, GP, DGP);
+    spar_mul::fsils_spar_mul_vs(lhs, DrowPtr, DcolPtr, dof, D, GP, DGP);
 
     // SP = SP - DGP
     omp_la::omp_sum_s(nNo, -1.0, SP, DGP);
