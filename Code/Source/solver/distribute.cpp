@@ -573,7 +573,7 @@ void distribute(Simulation* simulation)
     // every rank to participate). Without this, slave processes have
     // has_data = false and throw immediately inside init_svOneD.
     cm.bcast(cm_mod, &cplBC.svOneD_solver_interface.has_data);
-    cm.bcast(cm_mod, cplBC.svOneD_solver_interface.solver_library);
+    cm.bcast(cm_mod, cplBC.svOneD_solver_interface.solver_library_folder);
   }
 
   if (!cplBC.useGenBC) {

@@ -717,7 +717,7 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 /// XML element: \code {.xml}
 /// <svOneDSolver_interface>
 ///   <Coupling_type> Implicit </Coupling_type>
-///   <Shared_library> /path/to/libsvoned_interface </Shared_library>
+///   <Shared_library_folder> /path/to/svOneDSolver/build/lib </Shared_library_folder>
 /// </svOneDSolver_interface>
 /// \endcode
 ///
@@ -726,9 +726,13 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 ///   Coupling_type: "Explicit" | "Implicit" | "Semi-implicit"
 ///     Controls how the 3D Newton iteration couples to the 1D solver
 ///     (same semantics as the 0D coupling_type).
-///   Shared_library: Path to the 1D interface shared library.  The
-///     extension (.so or .dylib) may be omitted; it will be appended
-///     automatically based on the platform.
+///   Shared_library_folder: Folder containing the svOneDSolver interface
+///     library. The file name (libsvoned_interface.so on Linux,
+///     libsvoned_interface.dylib on macOS) is appended automatically.
+///     A relative folder is resolved from the current working directory.
+///     If omitted, the library is looked up by dlopen in the library
+///     search path (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and
+///     system library folders).
 ///
 ///   Each coupled face specifies its own input file via
 ///   <Coupling_interface> <svOneDSolver_input_file> ... </svOneDSolver_input_file>
@@ -745,7 +749,7 @@ class svOneDSolverInterfaceParameters : public ParameterLists
     void set_values(tinyxml2::XMLElement* xml_elem);
 
     Parameter<std::string> coupling_type;
-    Parameter<std::string> shared_library;
+    Parameter<std::string> shared_library_folder;
 
     bool value_set = false;
 };

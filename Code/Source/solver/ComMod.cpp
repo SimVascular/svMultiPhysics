@@ -224,6 +224,6 @@ void svOneDSolverInterfaceData::set_data(const svOneDSolverInterfaceParameters& 
     return;
   }
 
-  solver_library = params.shared_library();
+  solver_library_folder = params.shared_library_folder();
   has_data       = true;
 }

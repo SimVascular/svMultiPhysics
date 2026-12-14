@@ -6,7 +6,8 @@
 #include <bitset>
 #include <cerrno>
 #include <chrono>
-#include <cmath> 
+#include <cmath>
+#include <filesystem>
 #include <limits>
 #include <system_error>
 
@@ -52,6 +53,16 @@ void run_process(std::string executable, std::string input_file)
   status = WEXITSTATUS(status);
 #endif
   if (status != 0) throw std::runtime_error("Process exited with status " + std::to_string(status) + ": " + executable);
+}
+
+std::string build_shared_library_path(const std::string& folder, const std::string& name)
+{
+#ifdef __APPLE__
+  const std::string file = "lib" + name + ".dylib";
+#else
+  const std::string file = "lib" + name + ".so";
+#endif
+  return folder.empty() ? file : (std::filesystem::path(folder) / file).string();
 }
 
 /// @brief Count the number of bits in an int.

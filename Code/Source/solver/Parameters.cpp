@@ -1250,7 +1250,7 @@ svOneDSolverInterfaceParameters::svOneDSolverInterfaceParameters() {
   bool required = true;
 
   set_parameter("Coupling_type", "", required, coupling_type);
-  set_parameter("Shared_library", "", required, shared_library);
+  set_parameter("Shared_library_folder", "", !required, shared_library_folder);
   // Unlike svZeroDSolver (which uses a single global Input_file for all faces),
   // svOneDSolver requires each coupled face to supply its own input file.
   // Per-face input files are specified via <Coupling_interface>

@@ -769,11 +769,9 @@ class svZeroDSolverInterfaceData
 class svOneDSolverInterfaceData
 {
   public:
-    /// \brief Path to the svOneDSolver interface shared library.
-    ///
-    /// This may be provided either with the platform-specific extension
-    /// (.so/.dylib) or without it.
-    std::string solver_library;
+    /// \brief The folder containing the 1D solver shared library. Empty means
+    /// the library is looked up in the dynamic loader's search path.
+    std::string solver_library_folder;
 
     /// \brief True if the svOneDSolver interface settings were read from XML.
     ///

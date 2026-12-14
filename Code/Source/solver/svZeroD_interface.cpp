@@ -3,7 +3,6 @@
 
 #include "svZeroD_interface.h"
 
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <iomanip>
@@ -83,18 +82,7 @@ void create_svZeroD_model(const std::string& lpn_library_folder, const std::stri
 {
   auto interface = new LPNSolverInterface();
 
-#ifdef __APPLE__
-  const std::string lib_file = "libsvzero_interface.dylib";
-#else
-  const std::string lib_file = "libsvzero_interface.so";
-#endif
-
-  // With no folder, the bare file name makes dlopen search the library path
-  // (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and system library folders).
-  const std::string lib_path = lpn_library_folder.empty()
-      ? lib_file
-      : (std::filesystem::path(lpn_library_folder) / lib_file).string();
-  interface->load_library(lib_path);
+  interface->load_library(utils::build_shared_library_path(lpn_library_folder, "svzero_interface"));
 
   // Initialize model
   interface->initialize(std::string(lpn_json_file));

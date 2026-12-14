@@ -9,7 +9,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <filesystem>
 
 #include "ComMod.h"
 #include "all_fun.h"
@@ -94,21 +93,6 @@ static OneDSolverInterface* shared_lib_instance = nullptr;
 
 // Simulation time (advanced only on 'L' steps).
 static double svOneDTime = 0.0;
-
-// ---------------------------------------------------------------------------
-// Helper: resolve the shared-library path (.so / .dylib / as-is).
-// ---------------------------------------------------------------------------
-static std::string resolve_lib_path(const std::string& lib_base)
-{
-  if (std::filesystem::is_regular_file(lib_base + ".so")) {
-    return lib_base + ".so";
-  }
-
-  if (std::filesystem::is_regular_file(lib_base + ".dylib")) {
-    return lib_base + ".dylib";
-  }
-  return lib_base;  // already has extension, or will fail at dlopen time
-}
 
 // ---------------------------------------------------------------------------
 // init_svOneD
@@ -197,9 +181,9 @@ void init_svOneD(ComMod& com_mod, const CmMod& cm_mod,
   }
 
   // ----- Load shared library (once per process) -----
-  const std::string lib_path = resolve_lib_path(solver_if.solver_library);
   shared_lib_instance = new OneDSolverInterface();
-  shared_lib_instance->load_library(lib_path);
+  shared_lib_instance->load_library(
+      utils::build_shared_library_path(solver_if.solver_library_folder, "svoned_interface"));
 
   // ----- Assign ranks and initialize owned models (Phase 1: parallel) -----
   // No MPI calls in this loop.  All ranks proceed simultaneously, each
