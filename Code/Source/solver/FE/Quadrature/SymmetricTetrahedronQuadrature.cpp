@@ -85,8 +85,8 @@ static_assert(std::size(kTables) + 1 == max_symmetric_tetrahedron_exactness());
 
 QuadratureRule make_symmetric_tetrahedron_rule(int requested_exactness)
 {
-    svmp::check<InvalidArgumentException>(
-        requested_exactness >= 0 && requested_exactness <= max_symmetric_tetrahedron_exactness(),
+    svmp::throw_if<InvalidArgumentException>(
+        requested_exactness < 0 || requested_exactness > max_symmetric_tetrahedron_exactness(),
         "Symmetric tetrahedron generator: requested_exactness must be in [0, 8]");
     if (requested_exactness <= 1) {
         return make_tetrahedron_centroid_rule();
