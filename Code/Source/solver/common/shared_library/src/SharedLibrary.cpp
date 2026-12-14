@@ -53,9 +53,11 @@ void* SharedLibrary::get_symbol(const std::string& symbol) const
     std::error_code ec;
     throw_if<DependencyException>(
         !found || !std::filesystem::equivalent(loaded, path_, ec),
-        "[SharedLibrary] The shared library '" + path_ + "' was requested, but the symbol '" +
-            symbol + "' was loaded from '" + loaded + "'. On macOS, a library with the same " +
-            "file name in a DYLD_LIBRARY_PATH folder takes precedence over the requested path.");
+        "[SharedLibrary] The symbol '" + symbol + "' was requested from the shared library '" +
+            path_ + "', but was loaded from '" + loaded + "'. This happens when the symbol " +
+            "is defined in a dependency of the library, or, on macOS, when a library with " +
+            "the same file name in a DYLD_LIBRARY_PATH folder takes precedence over the " +
+            "requested path.");
   }
 
   return address;
