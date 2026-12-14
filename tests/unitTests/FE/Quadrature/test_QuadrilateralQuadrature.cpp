@@ -61,6 +61,7 @@ void expect_directional_degrees(const QuadratureRule& rule, int ex, int ey)
     EXPECT_GT(std::abs(moment(rule, 0, ey + 1) - 2 * line_monomial_integral(ey + 1)), 2e-12L);
 }
 
+/// @test Both overloads must produce identical ordered samples when x and y use the same rule.
 TEST(QuadrilateralImplementation, ReusesOneFactorInBothDirections)
 {
     const auto line = make_gauss_legendre_rule(4);
@@ -68,6 +69,7 @@ TEST(QuadrilateralImplementation, ReusesOneFactorInBothDirections)
         make_quadrilateral_rule(4, 4, line, line));
 }
 
+/// @test Pair Legendre in x with Lobatto in y to check that only y reaches the endpoints.
 TEST(QuadrilateralImplementation, UsesLobattoEndpointsOnlyInTheSelectedDirection)
 {
     const auto rule = make_quadrilateral_rule(2, 4, make_gauss_legendre_rule(2), make_gauss_lobatto_rule(4));
@@ -89,6 +91,7 @@ TEST(QuadrilateralImplementation, UsesLobattoEndpointsOnlyInTheSelectedDirection
     }
 }
 
+/// @test Each requested degree must be in [0, 255] and within its line rule's exactness.
 TEST(QuadrilateralImplementation, ChecksEachTargetAndItsLineDegree)
 {
     // A large declared degree keeps the request bound independent of factor validation.
@@ -102,6 +105,7 @@ TEST(QuadrilateralImplementation, ChecksEachTargetAndItsLineDegree)
     EXPECT_THROW((void)make_quadrilateral_rule(2, 4, line, line), InvalidArgumentException);
 }
 
+/// @test Check that a malformed rule on either axis produces a specific diagnostic.
 TEST(QuadrilateralImplementation, RejectsInvalidFactorsInEitherDirection)
 {
     auto empty = make_gauss_legendre_rule(1);
@@ -119,6 +123,7 @@ TEST(QuadrilateralImplementation, RejectsInvalidFactorsInEitherDirection)
     }
 }
 
+/// @test Reject nonfinite weights or a weight sum that differs from 4 beyond roundoff.
 TEST(QuadrilateralImplementation, RejectsOverflowAndLossOfMeasure)
 {
     const QuadratureRule cancelling(CellFamily::Line, 1,
@@ -133,6 +138,7 @@ TEST(QuadrilateralImplementation, RejectsOverflowAndLossOfMeasure)
     EXPECT_THROW((void)make_quadrilateral_rule(1, perturbed), ConvergenceException);
 }
 
+/// @test Check point counts and the limits of polynomial exactness for standard and reduced rules.
 TEST(QuadrilateralQualification, IntegratesStandardAndReducedProducts)
 {
     // Requests 1 and 3 are the reduced targets for QUD4 and QUD8/QUD9, respectively.
@@ -149,6 +155,7 @@ TEST(QuadrilateralQualification, IntegratesStandardAndReducedProducts)
     expect_directional_degrees(lobatto, 5, 5);
 }
 
+/// @test Swapping the factors must exchange the degree limits of 3 and 5 between x and y.
 TEST(QuadrilateralQualification, IntegratesThroughEachMixedFactorDegree)
 {
     const auto gauss = make_gauss_legendre_rule(2);
@@ -157,6 +164,7 @@ TEST(QuadrilateralQualification, IntegratesThroughEachMixedFactorDegree)
     expect_directional_degrees(make_quadrilateral_rule(4, 2, lobatto, gauss), 5, 3);
 }
 
+/// @test Preserve reversed input order, duplicate nodes and their signed or zero weights.
 TEST(QuadrilateralQualification, PreservesReversedDuplicateAndSignedSamples)
 {
     const auto line = make_gauss_lobatto_rule(4);
@@ -175,6 +183,7 @@ TEST(QuadrilateralQualification, PreservesReversedDuplicateAndSignedSamples)
     expect_directional_degrees(rule, 5, 1);
 }
 
+/// @test Verify every sample of the 128 x 128 rule and selected high-degree moments.
 TEST(QuadrilateralQualification, IntegratesSelectedMomentsAtCapacity)
 {
     const auto line = make_gauss_legendre_rule(255);
@@ -193,6 +202,7 @@ TEST(QuadrilateralQualification, IntegratesSelectedMomentsAtCapacity)
     expect_moment(rule, 255, 1);
 }
 
+/// @test Accept a rectangular rule with 16,384 points and reject one with a single extra point.
 TEST(QuadrilateralQualification, AppliesThePointLimitToTheProduct)
 {
     const auto midpoint_copies = [](std::size_t count) {
@@ -226,6 +236,7 @@ void expect_solver_samples(const QuadratureRule& rule, std::initializer_list<Sol
     }
 }
 
+/// @test Compare QUD4, QUD8 and QUD9 face points and weights in the solver's sample order.
 TEST(QuadrilateralCompatibility, MatchesLinearAndQuadraticFaceSamples)
 {
     const auto qud4 = make_quadrilateral_rule(2, make_gauss_legendre_rule(2));
