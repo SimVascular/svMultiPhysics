@@ -92,7 +92,7 @@ $(function() {
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="keyword">namespace </span>post {</div>
 <div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span> </div>
 <div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="keywordtype">void</span> all_post(Simulation* simulation, Array&lt;double&gt;&amp; res, <span class="keyword">const</span> SolutionStates&amp; solutions,</div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span>    consts::OutputNameType outGrp, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq);</div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span>    consts::OutputGroupType outGrp, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq);</div>
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span> </div>
 <div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="keywordtype">void</span> active_tension(<span class="keyword">const</span> ComMod&amp; com_mod, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, <span class="keyword">const</span> mshType&amp; lM, <span class="keyword">const</span> Array&lt;double&gt;&amp; lD,</div>
 <div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span>    Vector&lt;double&gt;&amp; res_f, Vector&lt;double&gt;&amp; res_s, Vector&lt;double&gt;&amp; res_n);</div>
@@ -111,15 +111,15 @@ $(function() {
 <div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="keywordtype">void</span> fib_stretch_rate(<span class="keyword">const</span> ComMod&amp; com_mod, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, <span class="keyword">const</span> mshType&amp; lM, <span class="keyword">const</span> SolutionStates&amp; solutions, Vector&lt;double&gt;&amp; res);</div>
 <div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
 <div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="keywordtype">void</span> post(Simulation* simulation, <span class="keyword">const</span> mshType&amp; lM, Array&lt;double&gt;&amp; res, <span class="keyword">const</span> SolutionStates&amp; solutions,</div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>    consts::OutputNameType outGrp, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq);</div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>    consts::OutputGroupType outGrp, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq);</div>
 <div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span> </div>
 <div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="keywordtype">void</span> ppbin2vtk(Simulation* simulation);</div>
 <div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
 <div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="keywordtype">void</span> shl_post(Simulation* simulation, <span class="keyword">const</span> mshType&amp; lM, <span class="keyword">const</span> <span class="keywordtype">int</span> m, Array&lt;double&gt;&amp; res, </div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>    Vector&lt;double&gt;&amp; resE, <span class="keyword">const</span> SolutionStates&amp; solutions, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, consts::OutputNameType outGrp);</div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>    Vector&lt;double&gt;&amp; resE, <span class="keyword">const</span> SolutionStates&amp; solutions, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, consts::OutputGroupType outGrp);</div>
 <div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span> </div>
 <div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="keywordtype">void</span> tensor_post(Simulation* simulation, <span class="keyword">const</span> mshType&amp; lM, <span class="keyword">const</span> <span class="keywordtype">int</span> m, Array&lt;double&gt;&amp; res, Vector&lt;double&gt;&amp; resE,</div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>    <span class="keyword">const</span> SolutionStates&amp; solutions, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, consts::OutputNameType outGrp);</div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>    <span class="keyword">const</span> SolutionStates&amp; solutions, <span class="keyword">const</span> <span class="keywordtype">int</span> iEq, consts::OutputGroupType outGrp);</div>
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span> </div>
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>};</div>
 <div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span> </div>
