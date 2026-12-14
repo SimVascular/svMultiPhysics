@@ -24,6 +24,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string_view>
 #include <type_traits>
@@ -480,6 +481,7 @@ TEST(SymmetricTetrahedronQualification, PreservesEachWeightedOrbitInsideTheTetra
         }
         CompensatedSum volume;
         int negative = 0, boundary = 0;
+        std::size_t previous_size = 0;
         for (std::size_t q = 0; q < rule.num_points(); ++q) {
             SCOPED_TRACE(q);
             const auto& p = rule.point(q);
@@ -492,6 +494,7 @@ TEST(SymmetricTetrahedronQualification, PreservesEachWeightedOrbitInsideTheTetra
             volume.add(rule.weight(q));
 
             // Include the implicit coordinate. The identity also checks uniqueness.
+            std::set<std::size_t> orbit;
             std::array indices{0, 1, 2, 3};
             do {
                 const QuadPoint target{bary[indices[1]], bary[indices[2]], bary[indices[3]]};
@@ -499,11 +502,17 @@ TEST(SymmetricTetrahedronQualification, PreservesEachWeightedOrbitInsideTheTetra
                 for (std::size_t j = 0; j < rule.num_points(); ++j) {
                     if ((rule.point(j) - target).cwiseAbs().maxCoeff() <= tolerance) {
                         EXPECT_EQ(rule.weight(j), rule.weight(q));
+                        orbit.insert(j);
                         ++matches;
                     }
                 }
                 ASSERT_EQ(matches, 1);
             } while (std::next_permutation(indices.begin(), indices.end()));
+
+            // Each orbit occupies a contiguous block, in nondecreasing order of size.
+            EXPECT_EQ(*orbit.rbegin() - *orbit.begin() + 1, orbit.size());
+            EXPECT_GE(orbit.size(), previous_size);
+            previous_size = orbit.size();
         }
         EXPECT_EQ(negative, negative_counts[degree - 1]);
         EXPECT_EQ(boundary, boundary_counts[degree - 1]);
