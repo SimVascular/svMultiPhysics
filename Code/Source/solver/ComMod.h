@@ -594,7 +594,7 @@ class outputType
     OutputOptions options;
 
     // The group that this belong to (one of outType_*)
-    consts::OutputNameType grp = consts::OutputNameType::outGrp_NA;
+    consts::OutputGroupType grp = consts::OutputGroupType::NA;
 
     // Length of the outputed variable
     int l = 0;
