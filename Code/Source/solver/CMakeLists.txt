@@ -186,6 +186,7 @@ endif()
 
 add_subdirectory(Core)
 add_subdirectory(common/math)
+add_subdirectory(common/shared_library)
 add_subdirectory(FE/Common)
 add_subdirectory(FE/Quadrature)
 add_subdirectory(FE/Basis)
@@ -194,6 +195,7 @@ set(SVMP_ARCHITECTURE_TARGETS
   svmp_core
   svmp_fe_common
   svmp_math
+  svmp_shared_library
   svmp_fe_basis
   svmp_fe_quadrature
 )

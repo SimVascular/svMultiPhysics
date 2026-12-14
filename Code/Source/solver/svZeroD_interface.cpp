@@ -82,7 +82,7 @@ void create_svZeroD_model(const std::string& lpn_library_folder, const std::stri
 {
   auto interface = new LPNSolverInterface();
 
-  interface->load_library(utils::build_shared_library_path(lpn_library_folder, "svzero_interface"));
+  interface->load_library(lpn_library_folder);
 
   // Initialize model
   interface->initialize(std::string(lpn_json_file));

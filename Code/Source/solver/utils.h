@@ -60,22 +60,6 @@ double mem_usage(const bool print_usage=false, const std::string& prefix="");
 void run_process(std::string executable, std::string input_file);
 
 /**
- * @brief Build the path passed to dlopen for a shared library.
- *
- * The file name is lib<name>.dylib on macOS and lib<name>.so otherwise. With
- * an empty folder, the bare file name makes dlopen search the dynamic loader
- * path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH on macOS, rpath,
- * and system library folders).
- *
- * @param[in] folder Folder containing the library, or empty.
- * @param[in] name Library name without the "lib" prefix and the extension,
- *   e.g. "svzero_interface".
- *
- * @return The file name, prefixed with @p folder when it is not empty.
- */
-std::string build_shared_library_path(const std::string& folder, const std::string& name);
-
-/**
  * @brief Compute the square of the Euclidean norm of a vector.
  */
 double norm_squared(const Vector<double>& U);

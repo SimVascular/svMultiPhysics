@@ -182,8 +182,7 @@ void init_svOneD(ComMod& com_mod, const CmMod& cm_mod,
 
   // ----- Load shared library (once per process) -----
   shared_lib_instance = new OneDSolverInterface();
-  shared_lib_instance->load_library(
-      utils::build_shared_library_path(solver_if.solver_library_folder, "svoned_interface"));
+  shared_lib_instance->load_library(solver_if.solver_library_folder);
 
   // ----- Assign ranks and initialize owned models (Phase 1: parallel) -----
   // No MPI calls in this loop.  All ranks proceed simultaneously, each

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "LPNSolverInterface.h"
-#include <dlfcn.h>
 #include <iostream>
 #include <string>
 #include "Core/Exception.h"
@@ -26,48 +25,20 @@ LPNSolverInterface::LPNSolverInterface()
   lpn_set_external_step_size_name_ = "set_external_step_size";
 }
 
-LPNSolverInterface::~LPNSolverInterface()
+void LPNSolverInterface::load_library(const std::string& library_folder)
 {
-  dlclose(library_handle_);
-}
+  library_ = std::make_unique<svmp::SharedLibrary>(library_folder, "libsvzero_interface");
 
-//--------------
-// load_library
-//--------------
-// Load the LPN shared library and get pointers to its interface functions.
-// Throws if the library or any of the functions cannot be loaded.
-//
-void LPNSolverInterface::load_library(const std::string& interface_lib)
-{
-  library_handle_ = dlopen(interface_lib.c_str(), RTLD_LAZY);
-  svmp::throw_if<svmp::DependencyException>(
-      library_handle_ == nullptr,
-      std::string("[LPNSolverInterface] Could not load shared library '") +
-          interface_lib + "': " + (library_handle_ ? "" : dlerror()));
-
-  // Clear any existing error.
-  dlerror();
-
-  auto load_sym = [&](const char* name) -> void* {
-    void* sym = dlsym(library_handle_, name);
-    const char* err = dlerror();
-    svmp::throw_if<svmp::DependencyException>(
-        err != nullptr,
-        std::string("[LPNSolverInterface] Could not find the 0D interface function '") +
-            name + "' in the shared library '" + interface_lib + "': " + (err ? err : ""));
-    return sym;
-  };
-
-  *(void**)(&lpn_initialize_)             = load_sym("initialize");
-  *(void**)(&lpn_increment_time_)         = load_sym("increment_time");
-  *(void**)(&lpn_run_simulation_)         = load_sym("run_simulation");
-  *(void**)(&lpn_update_block_params_)    = load_sym("update_block_params");
-  *(void**)(&lpn_read_block_params_)      = load_sym("read_block_params");
-  *(void**)(&lpn_get_block_node_IDs_)     = load_sym("get_block_node_IDs");
-  *(void**)(&lpn_update_state_)           = load_sym("update_state");
-  *(void**)(&lpn_return_y_)               = load_sym("return_y");
-  *(void**)(&lpn_return_ydot_)            = load_sym("return_ydot");
-  *(void**)(&lpn_set_external_step_size_) = load_sym("set_external_step_size");
+  *(void**)(&lpn_initialize_)             = library_->get_symbol("initialize");
+  *(void**)(&lpn_increment_time_)         = library_->get_symbol("increment_time");
+  *(void**)(&lpn_run_simulation_)         = library_->get_symbol("run_simulation");
+  *(void**)(&lpn_update_block_params_)    = library_->get_symbol("update_block_params");
+  *(void**)(&lpn_read_block_params_)      = library_->get_symbol("read_block_params");
+  *(void**)(&lpn_get_block_node_IDs_)     = library_->get_symbol("get_block_node_IDs");
+  *(void**)(&lpn_update_state_)           = library_->get_symbol("update_state");
+  *(void**)(&lpn_return_y_)               = library_->get_symbol("return_y");
+  *(void**)(&lpn_return_ydot_)            = library_->get_symbol("return_ydot");
+  *(void**)(&lpn_set_external_step_size_) = library_->get_symbol("set_external_step_size");
 }
 
 // Initialze the LPN solver.

@@ -9,41 +9,16 @@
 #include <vector>
 #include "Core/Exception.h"
 
-OneDSolverInterface::~OneDSolverInterface()
+void OneDSolverInterface::load_library(const std::string& library_folder)
 {
-  if (library_handle_) {
-    dlclose(library_handle_);
-    library_handle_ = nullptr;
-  }
-}
+  library_ = std::make_unique<svmp::SharedLibrary>(library_folder, "libsvoned_interface");
 
-void OneDSolverInterface::load_library(const std::string& interface_lib)
-{
-  library_handle_ = dlopen(interface_lib.c_str(), RTLD_LAZY);
-  svmp::throw_if<svmp::DependencyException>(
-      library_handle_ == nullptr,
-      std::string("[OneDSolverInterface] Could not load shared library '") +
-          interface_lib + "': " + (library_handle_ ? "" : dlerror()));
-
-  // Clear any existing error.
-  dlerror();
-
-  auto load_sym = [&](const char* name) -> void* {
-    void* sym = dlsym(library_handle_, name);
-    const char* err = dlerror();
-    svmp::throw_if<svmp::DependencyException>(
-        err != nullptr,
-        std::string("[OneDSolverInterface] Could not find the 1D interface function '") +
-            name + "' in the shared library '" + interface_lib + "': " + (err ? err : ""));
-    return sym;
-  };
-
-  *(void**)(&initialize_1d_)              = load_sym("initialize_1d");
-  *(void**)(&set_external_step_size_1d_)  = load_sym("set_external_step_size_1d");
-  *(void**)(&return_1d_solution_)         = load_sym("return_1d_solution");
-  *(void**)(&update_1d_solution_)         = load_sym("update_1d_solution");
-  *(void**)(&run_1d_simulation_step_1d_)  = load_sym("run_1d_simulation_step_1d");
-  *(void**)(&extract_coupled_dof_)        = load_sym("extract_coupled_dof");
+  *(void**)(&initialize_1d_)              = library_->get_symbol("initialize_1d");
+  *(void**)(&set_external_step_size_1d_)  = library_->get_symbol("set_external_step_size_1d");
+  *(void**)(&return_1d_solution_)         = library_->get_symbol("return_1d_solution");
+  *(void**)(&update_1d_solution_)         = library_->get_symbol("update_1d_solution");
+  *(void**)(&run_1d_simulation_step_1d_)  = library_->get_symbol("run_1d_simulation_step_1d");
+  *(void**)(&extract_coupled_dof_)        = library_->get_symbol("extract_coupled_dof");
 }
 
 void OneDSolverInterface::initialize(const std::string& input_file,
