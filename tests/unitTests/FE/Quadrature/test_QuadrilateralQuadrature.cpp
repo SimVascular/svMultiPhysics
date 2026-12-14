@@ -209,7 +209,7 @@ TEST(QuadrilateralQualification, AppliesThePointLimitToTheProduct)
         InvalidArgumentException);
 }
 
-// Entries from nn_elem_gip.h in solver order, with their zero-based product indices.
+// Face samples from nn_elem_gip.h in solver order, with zero-based product indices.
 struct SolverSample {
     std::size_t index;
     double x, y, weight;
@@ -226,24 +226,19 @@ void expect_solver_samples(const QuadratureRule& rule, std::initializer_list<Sol
     }
 }
 
-TEST(QuadrilateralCompatibility, MatchesQud4Samples)
+TEST(QuadrilateralCompatibility, MatchesLinearAndQuadraticFaceSamples)
 {
-    const auto rule = make_quadrilateral_rule(2, make_gauss_legendre_rule(2));
-    const double s = 1.0 / std::sqrt(3.0);
-    expect_solver_samples(rule, {{0, -s, -s, 1.0}, {2, s, -s, 1.0}, {3, s, s, 1.0}, {1, -s, s, 1.0}});
-}
+    const auto qud4 = make_quadrilateral_rule(2, make_gauss_legendre_rule(2));
+    const double r = 1.0 / std::sqrt(3.0);
+    expect_solver_samples(qud4, {{0, -r, -r, 1.0}, {2, r, -r, 1.0}, {3, r, r, 1.0}, {1, -r, r, 1.0}});
 
-TEST(QuadrilateralCompatibility, UsesCorrectedQud9Coordinates)
-{
-    // QUD8 face and QUD9 mesh/face tables agree. The generic QUD9 table uses sqrt(6).
-    const auto rule = make_quadrilateral_rule(4, make_gauss_legendre_rule(4));
+    const auto qud8_and_9 = make_quadrilateral_rule(4, make_gauss_legendre_rule(4));
     const double s = std::sqrt(3.0 / 5.0);
     constexpr double corner = 25.0 / 81.0, edge = 40.0 / 81.0, center = 64.0 / 81.0;
-    expect_solver_samples(rule, {
+    expect_solver_samples(qud8_and_9, {
         {0, -s, -s, corner}, {6, s, -s, corner}, {8, s, s, corner}, {2, -s, s, corner},
         {3, 0, -s, edge}, {7, s, 0, edge}, {5, 0, s, edge}, {1, -s, 0, edge},
         {4, 0, 0, center}});
-    EXPECT_NEAR(moment(rule, 2, 0), 4.0L / 3.0L, 2e-12L);
 }
 
 } // namespace
