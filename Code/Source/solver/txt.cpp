@@ -273,11 +273,11 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
       #endif
 
       switch (oGrp) {
-        case OutputNameType::outGrp_NA:
+        case OutputGroupType::NA:
           throw std::runtime_error("NA outGrp in TXT");
         break;
 
-        case OutputNameType::outGrp_A:
+        case OutputGroupType::acceleration:
           for (int j = 0; j < tnNo; j++) {
             for (int i = 0; i < l; i++) {
               tmpV(i,j) = An(i+s,j);
@@ -285,7 +285,7 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
           }
         break;
 
-        case OutputNameType::outGrp_Y:
+        case OutputGroupType::unknowns:
           for (int j = 0; j < tnNo; j++) {
             for (int i = 0; i < l; i++) {
               tmpV(i,j) = Yn(i+s,j);
@@ -297,7 +297,7 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
           }
         break;
 
-        case OutputNameType::outGrp_D:
+        case OutputGroupType::displacement:
           for (int j = 0; j < tnNo; j++) {
             for (int i = 0; i < l; i++) {
               tmpV(i,j) = Dn(i+s,j);
@@ -305,9 +305,9 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
           }
         break;
 
-        case OutputNameType::outGrp_WSS: 
-        case OutputNameType::outGrp_vort: 
-        case OutputNameType::outGrp_trac:
+        case OutputGroupType::WSS: 
+        case OutputGroupType::vort: 
+        case OutputGroupType::trac:
           post::all_post(simulation, tmpV, solutions, oGrp, iEq);
           for (int a = 0; a < tnNo; a++) {
             auto vec = tmpV.col(a, {0,nsd-1});
@@ -316,16 +316,16 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
           l = 1;
         break;
 
-        case OutputNameType::outGrp_eFlx: 
-        case OutputNameType::outGrp_hFlx: 
-        case OutputNameType::outGrp_divV: 
-        case OutputNameType::outGrp_J: 
-        case OutputNameType::outGrp_mises:
-        case OutputNameType::outGrp_darcyFlux:
+        case OutputGroupType::eFlx: 
+        case OutputGroupType::hFlx: 
+        case OutputGroupType::divV: 
+        case OutputGroupType::jacobian: 
+        case OutputGroupType::mises:
+        case OutputGroupType::darcyFlux:
           post::all_post(simulation, tmpV, solutions, oGrp, iEq);
         break;
 
-        case OutputNameType::outGrp_absV:
+        case OutputGroupType::absV:
           for (int a = 0; a < tnNo; a++) {
             for (int i = 0; i < l; i++) {
               tmpV(i,a) = Yn(i,a) - Yn(i+nsd+1,a);
@@ -333,7 +333,7 @@ void txt(Simulation* simulation, const bool init_write, const SolutionStates& so
           }
         break;
 
-        case OutputNameType::outGrp_I:
+        case OutputGroupType::integral:
           div = false;
           for (int a = 0; a < tnNo; a++) {
             for (int i = 0; i < l; i++) {

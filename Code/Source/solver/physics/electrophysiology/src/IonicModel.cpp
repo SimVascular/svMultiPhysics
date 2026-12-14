@@ -243,7 +243,7 @@ std::vector<outputType> IonicModel::get_registered_outputs() const {
   for (const auto &[name, index] : get_output_variables()) {
     outputType out;
 
-    out.grp = consts::OutputNameType::outGrp_ionicState;
+    out.grp = consts::OutputGroupType::ionicState;
     out.name = name;
     out.o = index;
     out.l = 1;
