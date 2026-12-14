@@ -12,6 +12,13 @@ from .conftest import (OVERSUBSCRIBE_FLAG, cmake_cache_path_for, cpp_exec,
                        read_cmake_cache_variable)
 
 
+def _init_test_repo(source):
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    for key in ("commit.gpgSign", "tag.gpgSign"):
+        subprocess.run(["git", "-C", str(source), "config", "--local", key, "false"],
+                       check=True)
+
+
 def test_release_manifest_and_tag_must_match(tmp_path):
     source = tmp_path / "source"
     module_dir = source / "Code" / "CMake"
@@ -29,7 +36,7 @@ def test_release_manifest_and_tag_must_match(tmp_path):
         '  message(FATAL_ERROR "Incorrect release version")\n'
         'endif()\n'
     )
-    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    _init_test_repo(source)
     subprocess.run(["git", "-C", str(source), "add", "."], check=True)
     subprocess.run(["git", "-C", str(source), "-c", "user.name=Test",
                     "-c", "user.email=test@example.com", "commit", "-qm", "fixture"], check=True)
@@ -104,7 +111,7 @@ def test_developer_build_prefers_matching_release_tag(tmp_path):
     }))
     check = source / "check.cmake"
     check.write_text(f'include("{module_dir / "SimVascularReleaseIdentity.cmake"}")\n')
-    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    _init_test_repo(source)
     subprocess.run(["git", "-C", str(source), "add", "."], check=True)
     subprocess.run(["git", "-C", str(source), "-c", "user.name=Test",
                     "-c", "user.email=test@example.com", "commit", "-qm", "fixture"], check=True)
@@ -176,7 +183,7 @@ def test_new_commit_reconfigures_reused_build(tmp_path):
         f'include("{module_dir / "SimVascularReleaseIdentity.cmake"}")\n'
         'file(WRITE "${CMAKE_BINARY_DIR}/identity.txt" "${SV_SOURCE_COMMIT}")\n'
     )
-    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    _init_test_repo(source)
     subprocess.run(["git", "-C", str(source), "add", "."], check=True)
     commit = ["git", "-C", str(source), "-c", "user.name=Test",
               "-c", "user.email=test@example.com", "commit", "-qm"]
