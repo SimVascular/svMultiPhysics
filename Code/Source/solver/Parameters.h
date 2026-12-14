@@ -682,8 +682,8 @@ class CoupleGenBCParameters : public ParameterLists
 ///     libsvzero_interface.dylib on macOS) is appended automatically.
 ///     A relative folder is resolved from the current working directory.
 ///     If omitted, the library is looked up by dlopen in the library
-///     search path (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and
-///     system library folders).
+///     search path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH
+///     on macOS, rpath, and system library folders).
 //
 class svZeroDSolverInterfaceParameters : public ParameterLists
 {
@@ -731,8 +731,8 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 ///     libsvoned_interface.dylib on macOS) is appended automatically.
 ///     A relative folder is resolved from the current working directory.
 ///     If omitted, the library is looked up by dlopen in the library
-///     search path (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and
-///     system library folders).
+///     search path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH
+///     on macOS, rpath, and system library folders).
 ///
 ///   Each coupled face specifies its own input file via
 ///   <Coupling_interface> <svOneDSolver_input_file> ... </svOneDSolver_input_file>

@@ -208,14 +208,16 @@ ci_run_integration_tests() {
   # solver's dlopen finds the library through the dynamic loader search path.
   local svzerod_lib_dir="$GITHUB_WORKSPACE/svZeroDSolver/build/src/interface"
   if [ "$(uname)" = Darwin ]; then
-    export DYLD_LIBRARY_PATH="$svzerod_lib_dir${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+    # Setting DYLD_FALLBACK_LIBRARY_PATH replaces its default folders, so they
+    # are kept when the variable is unset.
+    export DYLD_FALLBACK_LIBRARY_PATH="$svzerod_lib_dir:${DYLD_FALLBACK_LIBRARY_PATH:-/usr/local/lib:/usr/lib}"
   else
     export LD_LIBRARY_PATH="$svzerod_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   fi
 
   # pytest runs from the activated environment, not through 'conda run':
   # 'conda run' relaunches through the first bash on PATH, and on macOS
-  # System Integrity Protection removes DYLD_LIBRARY_PATH when /bin/bash starts.
+  # System Integrity Protection removes DYLD_* variables when /bin/bash starts.
   eval "$(conda shell.bash hook)"
   conda activate svmultiphysics
 

@@ -64,8 +64,8 @@ void run_process(std::string executable, std::string input_file);
  *
  * The file name is lib<name>.dylib on macOS and lib<name>.so otherwise. With
  * an empty folder, the bare file name makes dlopen search the dynamic loader
- * path (LD_LIBRARY_PATH or DYLD_LIBRARY_PATH, rpath, and system library
- * folders).
+ * path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH on macOS, rpath,
+ * and system library folders).
  *
  * @param[in] folder Folder containing the library, or empty.
  * @param[in] name Library name without the "lib" prefix and the extension,
