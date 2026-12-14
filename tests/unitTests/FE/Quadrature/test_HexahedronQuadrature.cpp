@@ -94,6 +94,7 @@ QuadratureRule reversed(const QuadratureRule& rule)
         {rule.points().rbegin(), rule.points().rend()}, {rule.weights().rbegin(), rule.weights().rend()});
 }
 
+/// @test A degree zero request must preserve the supplied rule's full degree and sample order.
 TEST(HexahedronImplementation, ReusesOneFactorForAllDirections)
 {
     const auto line = make_gauss_legendre_rule(4);
@@ -104,6 +105,7 @@ TEST(HexahedronImplementation, ReusesOneFactorForAllDirections)
     EXPECT_EQ(rule.polynomial_exactness(), 5);
 }
 
+/// @test Use distinct factors to check that z varies fastest and only y includes endpoints.
 TEST(HexahedronImplementation, KeepsDistinctFactorsInOrderWithZFastest)
 {
     const auto x = make_gauss_legendre_rule(3);
@@ -120,6 +122,7 @@ TEST(HexahedronImplementation, KeepsDistinctFactorsInOrderWithZFastest)
     }
 }
 
+/// @test Enforce the range [0, 255] on every axis even when a rule declares higher exactness.
 TEST(HexahedronImplementation, BoundsEachTargetIndependentlyOfDeclaredExactness)
 {
     constexpr int high = std::numeric_limits<int>::max();
@@ -133,6 +136,7 @@ TEST(HexahedronImplementation, BoundsEachTargetIndependentlyOfDeclaredExactness)
     }
 }
 
+/// @test Place each invalid factor on all three axes in turn to catch missing directional checks.
 TEST(HexahedronImplementation, ValidatesEveryLineFactor)
 {
     const auto valid = make_gauss_legendre_rule(3);
@@ -153,6 +157,7 @@ TEST(HexahedronImplementation, ValidatesEveryLineFactor)
     expect_same_ordered_rule(retained, valid);
 }
 
+/// @test A 129-point factor is valid when the full product fits within the point limit.
 TEST(HexahedronImplementation, LimitsTheProductCountAcrossAllThreeAxes)
 {
     const auto line = make_gauss_legendre_rule(255);
@@ -165,6 +170,7 @@ TEST(HexahedronImplementation, LimitsTheProductCountAcrossAllThreeAxes)
     EXPECT_THROW((void)make_hexahedron_rule(1, 1, 1, line, line, split), InvalidArgumentException);
 }
 
+/// @test Check the point counts and exactness limits of standard and reduced cube rules.
 TEST(HexahedronQualification, IntegratesStandardAndReducedRulesThroughEachDeliveredDegree)
 {
     // The reduced Legendre requests for degrees 2 and 4 are 1 and 3.
@@ -182,6 +188,7 @@ TEST(HexahedronQualification, IntegratesStandardAndReducedRulesThroughEachDelive
     expect_directional_exactness(lobatto, 5, 5, 5);
 }
 
+/// @test Track how reversing nodes or swapping axes changes sample order and directional degrees.
 TEST(HexahedronQualification, PreservesMixedDegreesAndReversedAxes)
 {
     const auto x = make_gauss_legendre_rule(3);
@@ -204,6 +211,7 @@ TEST(HexahedronQualification, PreservesMixedDegreesAndReversedAxes)
     expect_product(middle, y, x, z);
 }
 
+/// @test Verify all 128 x 128 x 128 samples, the cube's volume and selected high-degree moments.
 TEST(HexahedronQualification, ChecksStructureAndSelectedMomentsAtThePointLimit)
 {
     const auto line = make_gauss_legendre_rule(255);
@@ -217,6 +225,7 @@ TEST(HexahedronQualification, ChecksStructureAndSelectedMomentsAtThePointLimit)
     expect_moment(rule, 80, 84, 90);
 }
 
+/// @test Verify that cancellation preserves the cube volume and that zero keeps its sign.
 TEST(HexahedronQualification, KeepsDuplicateNodesAndSignedWeightsThroughCancellation)
 {
     const auto line = cancelling_line(0x1p+80);
@@ -227,6 +236,7 @@ TEST(HexahedronQualification, KeepsDuplicateNodesAndSignedWeightsThroughCancella
     EXPECT_EQ(moment(rule, 0, 0, 0), 8.0L);
 }
 
+/// @test Recover a finite weight when the first two factors overflow and the third is small.
 TEST(HexahedronQualification, RecoversProductsAfterIntermediateOverflow)
 {
     // The first pair gives 2^1024. Splitting the third factor keeps every product finite.
@@ -238,6 +248,7 @@ TEST(HexahedronQualification, RecoversProductsAfterIntermediateOverflow)
     EXPECT_EQ(rule.weight(8), -0x1p+1023);
 }
 
+/// @test Recover weights lost when the first product rounds to zero or a subnormal value.
 TEST(HexahedronQualification, RecoversProductsAfterIntermediateUnderflow)
 {
     const auto tiny = cancelling_line(0x1p-540);
@@ -253,6 +264,7 @@ TEST(HexahedronQualification, RecoversProductsAfterIntermediateUnderflow)
     EXPECT_EQ(rounded.weight(0), 3 * 0x1p-55);
 }
 
+/// @test Keep weights within tolerance unchanged and reject overflow or excessive volume error.
 TEST(HexahedronQualification, ChecksTheOutputMeasureWithoutRenormalizing)
 {
     EXPECT_THROW((void)make_hexahedron_rule(1, cancelling_line(0x1p+400)), ConvergenceException);
@@ -264,6 +276,7 @@ TEST(HexahedronQualification, ChecksTheOutputMeasureWithoutRenormalizing)
     EXPECT_THROW((void)make_hexahedron_rule(1, perturbed), ConvergenceException);
 }
 
+/// @test Compare HEX8, HEX20 and HEX27 points and weights in the order used by both solver tables.
 TEST(HexahedronCompatibility, MatchesGenericAndMeshTablesForHex8Hex20AndHex27)
 {
     // Both tables in nn_elem_gip.h use the same corner order. HEX20 and HEX27
