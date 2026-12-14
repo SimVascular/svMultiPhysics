@@ -74,6 +74,7 @@ void expect_rule(const QuadratureRule& rule, std::size_t count, int degree)
     }
 }
 
+/// @test Reversing both factors must reverse the sample order and preserve each signed weight.
 TEST(WedgeImplementation, PreservesOrderDuplicatesAndSignedWeights)
 {
     const QuadratureRule triangle(CellFamily::Triangle, 0,
@@ -87,6 +88,7 @@ TEST(WedgeImplementation, PreservesOrderDuplicatesAndSignedWeights)
     expect_same_ordered_rule(make_wedge_rule(0, 0, reversed(triangle), reversed(line)), reversed(expected));
 }
 
+/// @test A degree 4 triangle and degree 3 line must give a degree 3 wedge even for lower targets.
 TEST(WedgeImplementation, ReportsTheSmallerDeliveredDegree)
 {
     const auto triangle = make_symmetric_triangle_rule(4);
@@ -99,6 +101,7 @@ TEST(WedgeImplementation, ReportsTheSmallerDeliveredDegree)
     EXPECT_THROW((void)make_wedge_rule(4, triangle, line), InvalidArgumentException);
 }
 
+/// @test Enforce degree limits of 254 for triangle requests and 255 for line requests.
 TEST(WedgeImplementation, BoundsRequestsIndependentlyOfTheDeclaredDegrees)
 {
     const QuadratureRule triangle(CellFamily::Triangle, 300, {{0.25, 0.25, 0.0}}, {0.5});
@@ -113,6 +116,7 @@ TEST(WedgeImplementation, BoundsRequestsIndependentlyOfTheDeclaredDegrees)
     }
 }
 
+/// @test Reject empty factors and wedge products with more than 2,097,152 points.
 TEST(WedgeImplementation, RejectsEmptyFactorsAndOversizedProducts)
 {
     auto empty_triangle = make_triangle_centroid_rule();
@@ -130,6 +134,7 @@ TEST(WedgeImplementation, RejectsEmptyFactorsAndOversizedProducts)
     EXPECT_THROW((void)make_wedge_rule(0, large, line), InvalidArgumentException);
 }
 
+/// @test Reject factors with the wrong cell family, out-of-bounds nodes or incorrect weight sums.
 TEST(WedgeImplementation, RejectsInvalidFamiliesDomainsAndMeasures)
 {
     const auto triangle = make_triangle_centroid_rule();
@@ -151,6 +156,7 @@ TEST(WedgeImplementation, RejectsInvalidFamiliesDomainsAndMeasures)
     EXPECT_THROW((void)make_wedge_rule(0, triangle, bad_line), InvalidArgumentException);
 }
 
+/// @test Allow roundoff in x + y at the sloping edge without adjusting coordinates or weights.
 TEST(WedgeImplementation, KeepsRoundoffAtTheSlopingEdgeWithoutClippingOrRescaling)
 {
     const double epsilon = std::numeric_limits<double>::epsilon();
@@ -161,6 +167,7 @@ TEST(WedgeImplementation, KeepsRoundoffAtTheSlopingEdgeWithoutClippingOrRescalin
     EXPECT_EQ(rule.weight(0), 1.0 + 2.0 * epsilon);
 }
 
+/// @test Reject overflow or excessive volume error even when each factor passes validation.
 TEST(WedgeImplementation, RejectsOverflowAndAccumulatedMeasureError)
 {
     const double large = std::numeric_limits<double>::max();
@@ -175,6 +182,7 @@ TEST(WedgeImplementation, RejectsOverflowAndAccumulatedMeasureError)
     EXPECT_THROW((void)make_wedge_rule(0, triangle, line), ConvergenceException);
 }
 
+/// @test The six-point rule must integrate all quadratics exactly and miss the x^3 moment.
 TEST(WedgeQualification, StandardRuleIntegratesQuadraticsAndMissesACubic)
 {
     const auto rule = make_wedge_rule(2, make_symmetric_triangle_rule(2), make_gauss_legendre_rule(2));
@@ -182,6 +190,7 @@ TEST(WedgeQualification, StandardRuleIntegratesQuadraticsAndMissesACubic)
     EXPECT_GT(std::abs(moment(rule, 3, 0, 0) - 0.1L), 1e-3L);
 }
 
+/// @test Lobatto nodes must span both endpoints and the midpoint in z at each triangle node.
 TEST(WedgeQualification, HybridUsesLobattoEndpointsOnlyAlongZ)
 {
     const auto triangle = make_symmetric_triangle_rule(2);
@@ -195,6 +204,7 @@ TEST(WedgeQualification, HybridUsesLobattoEndpointsOnlyAlongZ)
     }
 }
 
+/// @test The centroid rule must integrate all linear terms exactly and miss the z^2 moment.
 TEST(WedgeQualification, ReducedDegreeTwoUsesTheLinearCentroidRule)
 {
     const auto rule = make_wedge_rule(1, make_triangle_centroid_rule(), make_gauss_legendre_rule(1));
@@ -202,6 +212,7 @@ TEST(WedgeQualification, ReducedDegreeTwoUsesTheLinearCentroidRule)
     EXPECT_EQ(moment(rule, 0, 0, 2), 0.0L);
 }
 
+/// @test Check that a degree 2 wedge still integrates x*y*z^4 and x^2*z^5 with a degree 5 line.
 TEST(WedgeQualification, UnequalTargetsRetainDirectionalExactness)
 {
     const auto rule = make_wedge_rule(2, 4, make_symmetric_triangle_rule(2), make_gauss_legendre_rule(4));
@@ -210,6 +221,7 @@ TEST(WedgeQualification, UnequalTargetsRetainDirectionalExactness)
     expect_moment(rule, 2, 0, 5);
 }
 
+/// @test Check the negative weight at degree 3 and all moments at the symmetric limit of degree 19.
 TEST(WedgeQualification, AcceptsSignedAndHighestDegreeSymmetricRules)
 {
     const auto signed_rule = make_wedge_rule(3, make_symmetric_triangle_rule(3), make_gauss_legendre_rule(3));
@@ -218,12 +230,14 @@ TEST(WedgeQualification, AcceptsSignedAndHighestDegreeSymmetricRules)
     expect_rule(make_wedge_rule(19, make_symmetric_triangle_rule(19), make_gauss_legendre_rule(19)), 730, 19);
 }
 
+/// @test Use a Duffy triangle to verify degree 20 exactness beyond the symmetric table limit.
 TEST(WedgeQualification, UsesAnExplicitDuffyTriangleAboveTheSymmetricLimit)
 {
     const auto line = make_gauss_legendre_rule(20);
     expect_rule(make_wedge_rule(20, make_triangle_rule(20, line), line), 11u * 11u * 11u, 20);
 }
 
+/// @test At capacity, check point order, positive weights, unit volume and high-degree moments.
 TEST(WedgeQualification, MaximumProductPreservesSamplesAndHighDegreeMoments)
 {
     const auto line = make_gauss_legendre_rule(255);
@@ -245,6 +259,7 @@ TEST(WedgeQualification, MaximumProductPreservesSamplesAndHighDegreeMoments)
     expect_moment(rule, 1, 2, 255);
 }
 
+/// @test Reorder all six samples to check the points and weights against both WDG tables.
 TEST(WedgeCompatibility, MatchesBothLegacyWdgTables)
 {
     // Both WDG tables in nn_elem_gip.h visit the lower z level first.
