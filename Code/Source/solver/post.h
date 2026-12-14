@@ -11,7 +11,7 @@
 namespace post {
 
 void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& solutions,
-    consts::OutputNameType outGrp, const int iEq);
+    consts::OutputGroupType outGrp, const int iEq);
 
 void active_tension(const ComMod& com_mod, const int iEq, const mshType& lM, const Array<double>& lD,
     Vector<double>& res_f, Vector<double>& res_s, Vector<double>& res_n);
@@ -30,15 +30,15 @@ void fib_stretch(const ComMod& com_mod, const int iEq, const mshType& lM, const 
 void fib_stretch_rate(const ComMod& com_mod, const int iEq, const mshType& lM, const SolutionStates& solutions, Vector<double>& res);
 
 void post(Simulation* simulation, const mshType& lM, Array<double>& res, const SolutionStates& solutions,
-    consts::OutputNameType outGrp, const int iEq);
+    consts::OutputGroupType outGrp, const int iEq);
 
 void ppbin2vtk(Simulation* simulation);
 
 void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<double>& res, 
-    Vector<double>& resE, const SolutionStates& solutions, const int iEq, consts::OutputNameType outGrp);
+    Vector<double>& resE, const SolutionStates& solutions, const int iEq, consts::OutputGroupType outGrp);
 
 void tensor_post(Simulation* simulation, const mshType& lM, const int m, Array<double>& res, Vector<double>& resE,
-    const SolutionStates& solutions, const int iEq, consts::OutputNameType outGrp);
+    const SolutionStates& solutions, const int iEq, consts::OutputGroupType outGrp);
 
 };
 
