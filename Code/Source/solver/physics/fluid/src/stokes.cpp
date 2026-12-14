@@ -7,6 +7,7 @@
 #include "consts.h"
 #include "fs.h"
 #include "lhsa.h"
+#include "mat_fun.h"
 #include "nn.h"
 #include "utils.h"
 //
@@ -116,17 +117,9 @@ void construct_stokes(ComMod& com_mod, const mshType& lM, const SolutionStates& 
     // Define element coordinates appropriate for function spaces
     Array<double> xwl(nsd,fs[0].eNoN); 
     Array<double> Nwx(nsd,fs[0].eNoN); 
-
-    Array<double> xql(nsd,fs[1].eNoN); 
     Array<double> Nqx(nsd,fs[1].eNoN);
 
     xwl = xl;
-
-    for (int i = 0; i < nsd; i++) { 
-      for (int j = 0; j < fs[1].eNoN; j++) { 
-        xql(i,j) = xl(i,j);
-      }
-    }
 
     // Gauss integration 1
     //
@@ -175,13 +168,11 @@ void construct_stokes(ComMod& com_mod, const mshType& lM, const SolutionStates& 
         }
       }
 
-      if (g == 0 || !fs[1].lShpF) {
-        auto Nx = fs[1].Nx.slice(g);
-        nn::gnn(fs[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_stokes] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
+      if (lStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
 
       double w = fs[1].w(g) * Jac;

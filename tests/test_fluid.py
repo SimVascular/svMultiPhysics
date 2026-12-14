@@ -54,6 +54,16 @@ def test_pipe_RCR_3d_fourier_coeff(n_proc):
     run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
 
 @skip_if_no_petsc
+def test_pipe_RCR_3d_petsc_failed_solve(n_proc, tmp_path, monkeypatch):
+    # A PETSc solve that diverges with a NaN norm stops the run.
+    case = tmp_path / "petsc failed solve"
+    shutil.copytree(Path(__file__).parent / "cases/fluid/pipe_RCR_3d_petsc", case,
+                    ignore=shutil.ignore_patterns("*-procs", "histor.dat"))
+    monkeypatch.setenv("PETSC_OPTIONS", "-ksp_type richardson -ksp_richardson_scale 1e300")
+    with pytest.raises(RuntimeError, match="DIVERGED_NANORINF"):
+        run_by_name(str(case), "solver.xml", 2, n_proc)
+
+@skip_if_no_petsc
 def test_pipe_RCR_3d_petsc(n_proc):
     test_folder = "pipe_RCR_3d_petsc"
     t_max = 2
