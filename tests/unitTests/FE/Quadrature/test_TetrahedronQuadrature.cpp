@@ -3,7 +3,7 @@
 
 /**
  * @file test_TetrahedronQuadrature.cpp
- * @brief Tests for centroid and supplied-factor tetrahedron quadrature.
+ * @brief Tests for centroid, symmetric and Duffy tetrahedron quadrature.
  */
 
 #include <gtest/gtest.h>
@@ -11,6 +11,7 @@
 #include "FE/Common/FEException.h"
 #include "FE/Quadrature/GaussLobattoQuadrature.h"
 #include "FE/Quadrature/GaussQuadrature.h"
+#include "FE/Quadrature/SymmetricTetrahedronQuadrature.h"
 #include "FE/Quadrature/TetrahedronQuadrature.h"
 #include "QuadratureTestHelpers.h"
 #include "ReferenceMonomialIntegrals.h"
@@ -19,9 +20,11 @@
 #include <array>
 #include <cmath>
 #include <iomanip>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string_view>
 #include <type_traits>
@@ -65,6 +68,9 @@ QuadratureRule make_cancelling_factor(double magnitude, double node = -gauss_nod
 
 static_assert(max_tetrahedron_exactness() == 253);
 static_assert(noexcept(max_tetrahedron_exactness()));
+static_assert(max_symmetric_tetrahedron_exactness() == 8);
+static_assert(noexcept(max_symmetric_tetrahedron_exactness()));
+static_assert(std::is_same_v<decltype(&make_symmetric_tetrahedron_rule), QuadratureRule (*)(int)>);
 static_assert(std::is_same_v<decltype(&make_tetrahedron_centroid_rule), QuadratureRule (*)()>);
 static_assert(std::is_same_v<decltype(make_tetrahedron_rule(0, std::declval<const QuadratureRule&>())), QuadratureRule>);
 static_assert(std::is_same_v<decltype(make_tetrahedron_rule(0,
@@ -425,6 +431,130 @@ TEST(TetrahedronCentroidImplementation, IntegratesConstantsAndLinearFunctions)
     }
     EXPECT_NEAR(direct_moment(rule, 2, 0, 0), 1.0L / 96.0L, 2.0e-18L);
     EXPECT_GT(std::abs(direct_moment(rule, 2, 0, 0) - reference::tetrahedron_monomial_integral(2, 0, 0)), 0.006L);
+}
+
+TEST(SymmetricTetrahedronImplementation, UsesTheCentroidForConstantsAndLinears)
+{
+    for (int degree : {0, 1}) {
+        expect_same_ordered_rule(make_symmetric_tetrahedron_rule(degree), make_tetrahedron_centroid_rule());
+    }
+}
+
+TEST(SymmetricTetrahedronImplementation, RejectsUnsupportedRequests)
+{
+    for (int request : {std::numeric_limits<int>::min(), -1, 9, std::numeric_limits<int>::max()}) {
+        expect_invalid_argument_with_message([&] { (void)make_symmetric_tetrahedron_rule(request); },
+            "requested_exactness must be in [0, 8]");
+    }
+}
+
+TEST(SymmetricTetrahedronQualification, IntegratesEveryAdvertisedMonomial)
+{
+    // Liu and Vinokur, Table 5 (1g–4g), and Keast's 15-, 24-, 31- and 45-point rules.
+    constexpr std::size_t counts[] = {1, 4, 5, 11, 15, 24, 31, 45};
+    long double worst = 0.0L;
+    for (int degree = 1; degree <= max_symmetric_tetrahedron_exactness(); ++degree) {
+        SCOPED_TRACE(degree);
+        const auto rule = make_symmetric_tetrahedron_rule(degree);
+        ASSERT_EQ(rule.polynomial_exactness(), degree);
+        ASSERT_EQ(rule.num_points(), counts[degree - 1]);
+        EXPECT_EQ(rule.cell_family(), svmp::CellFamily::Tetra);
+        EXPECT_EQ(rule.dimension(), 3u);
+        EXPECT_EQ(rule.reference_cell_measure(), 1.0 / 6.0);
+        expect_same_ordered_rule(rule, make_symmetric_tetrahedron_rule(degree));
+        worst = std::max(worst, expect_all_moments(rule, true));
+    }
+    record_moment_error(worst);
+}
+
+TEST(SymmetricTetrahedronQualification, PreservesEachWeightedOrbitInsideTheTetrahedron)
+{
+    constexpr double tolerance = 8 * std::numeric_limits<double>::epsilon();
+    constexpr int negative_counts[] = {0, 0, 1, 1, 0, 0, 4, 1};
+    constexpr int boundary_counts[] = {0, 0, 0, 0, 4, 0, 6, 0};
+    for (int degree = 1; degree <= max_symmetric_tetrahedron_exactness(); ++degree) {
+        SCOPED_TRACE(degree);
+        const auto rule = make_symmetric_tetrahedron_rule(degree);
+        if (negative_counts[degree - 1] == 1) {
+            EXPECT_EQ(rule.point(0), (QuadPoint{0.25, 0.25, 0.25}));
+            EXPECT_LT(rule.weight(0), 0.0);
+        }
+        CompensatedSum volume;
+        int negative = 0, boundary = 0;
+        std::size_t previous_size = 0;
+        for (std::size_t q = 0; q < rule.num_points(); ++q) {
+            SCOPED_TRACE(q);
+            const auto& p = rule.point(q);
+            const std::array bary{1.0 - p.sum(), p[0], p[1], p[2]};
+            ASSERT_TRUE(p.allFinite() && std::isfinite(rule.weight(q)));
+            const double minimum = *std::min_element(bary.begin(), bary.end());
+            EXPECT_GE(minimum, -tolerance);
+            boundary += minimum <= tolerance;
+            negative += rule.weight(q) < 0.0;
+            volume.add(rule.weight(q));
+
+            // Include the implicit coordinate. The identity also checks uniqueness.
+            std::set<std::size_t> orbit;
+            std::array indices{0, 1, 2, 3};
+            do {
+                const QuadPoint target{bary[indices[1]], bary[indices[2]], bary[indices[3]]};
+                int matches = 0;
+                for (std::size_t j = 0; j < rule.num_points(); ++j) {
+                    if ((rule.point(j) - target).cwiseAbs().maxCoeff() <= tolerance) {
+                        EXPECT_EQ(rule.weight(j), rule.weight(q));
+                        orbit.insert(j);
+                        ++matches;
+                    }
+                }
+                ASSERT_EQ(matches, 1);
+            } while (std::next_permutation(indices.begin(), indices.end()));
+
+            // Each orbit occupies a contiguous block, in nondecreasing order of size.
+            EXPECT_EQ(*orbit.rbegin() - *orbit.begin() + 1, orbit.size());
+            EXPECT_GE(orbit.size(), previous_size);
+            previous_size = orbit.size();
+        }
+        EXPECT_EQ(negative, negative_counts[degree - 1]);
+        EXPECT_EQ(boundary, boundary_counts[degree - 1]);
+        EXPECT_LE(std::abs(volume.value() - 1.0L / 6.0L), 1e-15L);
+    }
+}
+
+TEST(SymmetricTetrahedronCompatibility, MatchesLegacyTet4AndTet10Samples)
+{
+    // nn_elem_gip.h in solver order, indexed into the canonical rule.
+    struct Sample { std::size_t index; QuadPoint point; double weight; };
+    const auto check = [](int degree, std::initializer_list<Sample> samples) {
+        const auto rule = make_symmetric_tetrahedron_rule(degree);
+        ASSERT_EQ(rule.num_points(), samples.size());
+        std::vector<bool> seen(samples.size());
+        const double tolerance = degree == 2 ? 0.0 : 64 * std::numeric_limits<double>::epsilon();
+        for (const auto& [q, point, weight] : samples) {
+            SCOPED_TRACE(q);
+            ASSERT_LT(q, samples.size());
+            ASSERT_FALSE(seen[q]);
+            seen[q] = true;
+            EXPECT_LE((rule.point(q) - point).cwiseAbs().maxCoeff(), tolerance);
+            EXPECT_NEAR(rule.weight(q), weight, tolerance);
+        }
+    };
+    // The default mesh position and the generic TET4 formula round identically.
+    const double s = (5.0 + 3.0 * std::sqrt(5.0)) / 20.0;
+    constexpr double w = 1.0 / 24.0;
+    for (double t : {(1.0 - s) / 3.0, (5.0 - std::sqrt(5.0)) / 20.0}) {
+        check(2, {{1, {s, t, t}, w}, {2, {t, s, t}, w}, {3, {t, t, s}, w}, {0, {t, t, t}, w}});
+    }
+
+    constexpr double f = 0.3333333333333330, wf = 0.0060267857142860;
+    constexpr double a = 0.0909090909090910, b = 0.7272727272727270, wa = 0.0116452490860290;
+    constexpr double c = 0.0665501535736640, d = 0.4334498464263360, wc = 0.0109491415613860;
+    check(5, {
+        {0, {0.25, 0.25, 0.25}, 0.0302836780970890},
+        {2, {0, f, f}, wf}, {3, {f, 0, f}, wf}, {4, {f, f, 0}, wf}, {1, {f, f, f}, wf},
+        {6, {b, a, a}, wa}, {7, {a, b, a}, wa}, {8, {a, a, b}, wa}, {5, {a, a, a}, wa},
+        {12, {c, c, d}, wc}, {13, {c, d, c}, wc}, {9, {c, d, d}, wc},
+        {11, {d, d, c}, wc}, {10, {d, c, d}, wc}, {14, {d, c, c}, wc},
+    });
 }
 
 TEST(TetrahedronDuffyImplementation, UsesTheSuppliedFactorAtLowAndMaximumRequests)
