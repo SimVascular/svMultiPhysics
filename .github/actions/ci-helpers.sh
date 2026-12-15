@@ -345,10 +345,14 @@ ci_check_installed_svmultiphysics_mpi() {
 ci_run_installed_svmultiphysics_tests() {
   local result_file="$1"
   local conda_executable="${2:-conda}"
-  local executable
+  local executable interface
 
-  read -r executable _ < <(ci_installed_svmultiphysics_paths) || return 1
-  mkdir -p "$(dirname "$result_file")"
+  read -r executable interface < <(ci_installed_svmultiphysics_paths) || return 1
+  # Test fixtures of releases that set the Shared_library tag expect the
+  # svZeroDSolver interface library in the svZeroDSolver build folder. Fixtures
+  # without the tag find the library through the dynamic loader path.
+  mkdir -p "$(dirname "$result_file")" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface"
+  ln -sfn "$interface" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface/libsvzero_interface.so"
   export SVMP_SOLVER_EXECUTABLE="$executable"
   # The installed packages and images do not ship the svOneDSolver interface
   # library, so the 3D-1D coupling test cannot run against them. It runs in the

@@ -103,6 +103,14 @@ jobs:
           source /conda/etc/profile.d/conda.sh
           conda activate svmultiphysics
           source "$GITHUB_WORKSPACE/.github/actions/ci-helpers.sh"
+
+          # Source commits without the 3D-1D coupling test do not build
+          # svOneDSolver, and their helpers do not define this function.
+          if ! declare -F ci_build_svonedsolver > /dev/null; then
+            echo "svOneDSolver source: not built for this source commit" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
           ci_build_svonedsolver "$(nproc)" "$GITHUB_WORKSPACE/release.json"
           echo "svOneDSolver source: $(git -C svOneDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -161,5 +169,7 @@ jobs:
           printf -- '- svMultiPhysics commit: `%s`\n' '${{ inputs.source_commit }}' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- svZeroDSolver tag: `%s`\n' "$SVZEROD_TAG" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- svZeroDSolver commit: `%s`\n' "$SVZEROD_COMMIT" >> "$GITHUB_STEP_SUMMARY"
-          printf -- '- svOneDSolver commit: `%s`\n' "$(git -C svOneDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d svOneDSolver ]; then
+            printf -- '- svOneDSolver commit: `%s`\n' "$(git -C svOneDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          fi
           printf -- '- Build type: `%s`\n' "$BUILD_TYPE" >> "$GITHUB_STEP_SUMMARY"
