@@ -127,6 +127,10 @@ Files</h2></td></tr>
 <tr class="memdesc:_quadrature_rule_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Internal construction and structural validation for quadrature rules. <br /></td></tr>
 <tr class="memitem:QuadratureRule_2Eh" id="r_QuadratureRule_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_quadrature_rule_8h.html">QuadratureRule.h</a></td></tr>
 <tr class="memdesc:_quadrature_rule_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Value type for reference-space quadrature rules. <br /></td></tr>
+<tr class="memitem:SymmetricTetrahedronQuadrature_2Ecpp" id="r_SymmetricTetrahedronQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_tetrahedron_quadrature_8cpp.html">SymmetricTetrahedronQuadrature.cpp</a></td></tr>
+<tr class="memdesc:_symmetric_tetrahedron_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Symmetric tetrahedron tables and ordered barycentric permutations. <br /></td></tr>
+<tr class="memitem:SymmetricTetrahedronQuadrature_2Eh" id="r_SymmetricTetrahedronQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_tetrahedron_quadrature_8h.html">SymmetricTetrahedronQuadrature.h</a></td></tr>
+<tr class="memdesc:_symmetric_tetrahedron_quadrature_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tabulated symmetric quadrature on the unit tetrahedron. <br /></td></tr>
 <tr class="memitem:SymmetricTriangleQuadrature_2Ecpp" id="r_SymmetricTriangleQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_triangle_quadrature_8cpp.html">SymmetricTriangleQuadrature.cpp</a></td></tr>
 <tr class="memdesc:_symmetric_triangle_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fixed, contained Dunavant tables and ordered symmetry expansion. <br /></td></tr>
 <tr class="memitem:SymmetricTriangleQuadrature_2Eh" id="r_SymmetricTriangleQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_triangle_quadrature_8h.html">SymmetricTriangleQuadrature.h</a></td></tr>
@@ -160,6 +164,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga208d5d7639710707f6daecba7e5e5151"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the largest supported Gauss-Legendre exactness request.  <br /></td></tr>
 <tr class="memitem:ga80ed633f39880e6080f67a9b969fee32" id="r_ga80ed633f39880e6080f67a9b969fee32"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga80ed633f39880e6080f67a9b969fee32">svmp::FE::quadrature::make_gauss_legendre_rule</a> (int requested_exactness)</td></tr>
 <tr class="memdesc:ga80ed633f39880e6080f67a9b969fee32"><td class="mdescLeft">&#160;</td><td class="mdescRight">Generate a Gauss-Legendre rule on \([-1,1]\) with at least the requested exactness.  <br /></td></tr>
+<tr class="memitem:gad0050774babec7f115e1428f9ba2ef61" id="r_gad0050774babec7f115e1428f9ba2ef61"><td class="memItemLeft" align="right" valign="top">constexpr int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gad0050774babec7f115e1428f9ba2ef61">svmp::FE::quadrature::max_symmetric_tetrahedron_exactness</a> () noexcept</td></tr>
+<tr class="memdesc:gad0050774babec7f115e1428f9ba2ef61"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the highest tabulated symmetric tetrahedron degree.  <br /></td></tr>
+<tr class="memitem:ga5ad9dba8dd4bb8dbcd74d5831e64b9b0" id="r_ga5ad9dba8dd4bb8dbcd74d5831e64b9b0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga5ad9dba8dd4bb8dbcd74d5831e64b9b0">svmp::FE::quadrature::make_symmetric_tetrahedron_rule</a> (int requested_exactness)</td></tr>
+<tr class="memdesc:ga5ad9dba8dd4bb8dbcd74d5831e64b9b0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return a symmetric rule on \(x,y,z\geq 0,\ x+y+z\leq 1\).  <br /></td></tr>
 <tr class="memitem:gad3a6213a5d9f13d7a1128e28676b7919" id="r_gad3a6213a5d9f13d7a1128e28676b7919"><td class="memItemLeft" align="right" valign="top">constexpr int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gad3a6213a5d9f13d7a1128e28676b7919">svmp::FE::quadrature::max_symmetric_triangle_exactness</a> () noexcept</td></tr>
 <tr class="memdesc:gad3a6213a5d9f13d7a1128e28676b7919"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the largest supported symmetric triangle exactness.  <br /></td></tr>
 <tr class="memitem:ga2323445c88b01b5190dce87875881cf2" id="r_ga2323445c88b01b5190dce87875881cf2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga2323445c88b01b5190dce87875881cf2">svmp::FE::quadrature::make_symmetric_triangle_rule</a> (int requested_exactness)</td></tr>
@@ -310,6 +318,59 @@ Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
+
+</div>
+</div>
+<a id="ga5ad9dba8dd4bb8dbcd74d5831e64b9b0" name="ga5ad9dba8dd4bb8dbcd74d5831e64b9b0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga5ad9dba8dd4bb8dbcd74d5831e64b9b0">&#9670;&#160;</a></span>make_symmetric_tetrahedron_rule()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_symmetric_tetrahedron_rule </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>requested_exactness</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return a symmetric rule on \(x,y,z\geq 0,\ x+y+z\leq 1\). </p>
+<p>Requests 0 and 1 return <a class="el" href="#gabf2be0ad67aee8bc6a1c109f1ce03d06" title="Return the centroid rule on the unit tetrahedron.">make_tetrahedron_centroid_rule()</a>. Higher requests deliver the requested degree. The point counts by delivered degree are</p>
+<table class="markdownTable">
+<tr class="markdownTableHead">
+<th class="markdownTableHeadNone">Degree  </th><th class="markdownTableHeadNone">1  </th><th class="markdownTableHeadNone">2  </th><th class="markdownTableHeadNone">3  </th><th class="markdownTableHeadNone">4  </th><th class="markdownTableHeadNone">5  </th><th class="markdownTableHeadNone">6  </th><th class="markdownTableHeadNone">7  </th><th class="markdownTableHeadNone">8  </th></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone">Points  </td><td class="markdownTableBodyNone">1  </td><td class="markdownTableBodyNone">4  </td><td class="markdownTableBodyNone">5  </td><td class="markdownTableBodyNone">11  </td><td class="markdownTableBodyNone">15  </td><td class="markdownTableBodyNone">24  </td><td class="markdownTableBodyNone">31  </td><td class="markdownTableBodyNone">45  </td></tr>
+</table>
+<p>Each orbit contains the distinct permutations of the barycentric coordinates \((1-x-y-z,x,y,z)\) in a fixed order, with equal weight per point. Orbits are grouped by increasing size (1, 4, 6, 12). The resulting order differs from the legacy TET4 and TET10 sample orders.</p>
+<p>Degree 5 includes face centers and degree 7 includes edge midpoints. Degrees 3, 4 and 8 have a negative centroid weight. Degree 7 has four negative weights. Weights sum to the volume \(1/6\) within \(10^{-15}\).</p>
+<dl class="section note"><dt>Note</dt><dd>Keast's Table 1 (p. 342) omits the minus sign on the degree-8 centroid weight. The other weights already sum to more than \(1/6\), so the negative sign discussed on p. 343 is required to integrate constants.</dd></dl>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">requested_exactness</td><td>Minimum total polynomial degree in [0, 8]. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>A Tetra rule whose <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html#aa11567e739130859265a196efbf0b7ec" title="Return the declared total-degree polynomial exactness.">QuadratureRule::polynomial_exactness()</a> gives the delivered degree. </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_invalid_argument_exception.html" title="An argument failed validation.">InvalidArgumentException</a></td><td>For requests outside [0, 8]. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section see"><dt>See also</dt><dd><a href="https://ntrs.nasa.gov/api/citations/19970022203/downloads/19970022203.pdf#page=22">Liu and Vinokur, Table 5, rows 1g–4g</a> </dd>
+<dd>
+<a href="https://doi.org/10.1016/0045-7825%2886%2990059-9">Keast, Moderate-degree tetrahedral quadrature formulas</a> </dd></dl>
 
 </div>
 </div>
@@ -671,6 +732,34 @@ W=\frac{abc}{8}(1-u)^2(1-v).
 
 <p>Return the largest supported Gauss-Lobatto-Legendre exactness request. </p>
 <p>Degree 253 corresponds to the internal 128-point project support bound, including both endpoints, which limits generator work and downstream product-rule growth; it is not a mathematical or convergence limit. </p><dl class="section return"><dt>Returns</dt><dd>The inclusive requested-exactness limit, 253. </dd></dl>
+
+</div>
+</div>
+<a id="gad0050774babec7f115e1428f9ba2ef61" name="gad0050774babec7f115e1428f9ba2ef61"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gad0050774babec7f115e1428f9ba2ef61">&#9670;&#160;</a></span>max_symmetric_tetrahedron_exactness()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int svmp::FE::quadrature::max_symmetric_tetrahedron_exactness </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span><span class="mlabel constexpr">constexpr</span><span class="mlabel noexcept">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return the highest tabulated symmetric tetrahedron degree. </p>
+<dl class="section return"><dt>Returns</dt><dd>8. </dd></dl>
 
 </div>
 </div>

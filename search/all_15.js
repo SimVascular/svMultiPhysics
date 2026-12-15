@@ -167,6 +167,8 @@ var searchData=
   ['sym_164',['sym',['../classeq_type.html#a1ea00f2cdccf8b7d61fe0d0a2ddbaa86',1,'eqType']]],
   ['symmetric_5fdyadic_5fproduct_165',['symmetric_dyadic_product',['../namespacemat__fun.html#a1ac506079f38e325c16e6f23acc29dbe',1,'mat_fun']]],
   ['symmetrictensor_166',['SymmetricTensor',['../group___f_e___common_types.html#gga3cdc47ee75a3358783eccc7438f278eaaf90b5ade43e3d990526185afc110ba96',1,'svmp::FE']]],
-  ['symmetrictrianglequadrature_2ecpp_167',['SymmetricTriangleQuadrature.cpp',['../_symmetric_triangle_quadrature_8cpp.html',1,'']]],
-  ['symmetrictrianglequadrature_2eh_168',['SymmetricTriangleQuadrature.h',['../_symmetric_triangle_quadrature_8h.html',1,'']]]
+  ['symmetrictetrahedronquadrature_2ecpp_167',['SymmetricTetrahedronQuadrature.cpp',['../_symmetric_tetrahedron_quadrature_8cpp.html',1,'']]],
+  ['symmetrictetrahedronquadrature_2eh_168',['SymmetricTetrahedronQuadrature.h',['../_symmetric_tetrahedron_quadrature_8h.html',1,'']]],
+  ['symmetrictrianglequadrature_2ecpp_169',['SymmetricTriangleQuadrature.cpp',['../_symmetric_triangle_quadrature_8cpp.html',1,'']]],
+  ['symmetrictrianglequadrature_2eh_170',['SymmetricTriangleQuadrature.h',['../_symmetric_triangle_quadrature_8h.html',1,'']]]
 ];
