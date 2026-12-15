@@ -106,9 +106,10 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
   // Solve for 'R'.
   //
   switch (ls.LS_type) {
-    case LinearSolverType::LS_TYPE_NS:
-      ns_solver::ns_solver(lhs, ls, dof, Val, R, prec != PreconditionerType::PREC_RCS);
-    break;
+    case LinearSolverType::LS_TYPE_NS: {
+      const bool symmetric_scaling = prec != PreconditionerType::PREC_RCS;
+      ns_solver::ns_solver(lhs, ls, dof, Val, R, symmetric_scaling);
+    } break;
 
     case LinearSolverType::LS_TYPE_GMRES:
       if (dof == 1) {
