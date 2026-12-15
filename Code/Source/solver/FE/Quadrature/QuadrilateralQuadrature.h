@@ -32,7 +32,7 @@ namespace svmp::FE::quadrature {
  *        declared exactness @f$e_x \geq p_x@f$.
  * @param y_rule Nonempty Line rule on @f$[-1,1]@f$ with measure 2 and
  *        declared exactness @f$e_y \geq p_y@f$.
- * @return Owning Quad rule with measure 4 and exactness @f$\min(e_x,e_y)@f$.
+ * @return Quad rule with measure 4 and exactness @f$\min(e_x,e_y)@f$.
  * @throws InvalidArgumentException If a target or factor is invalid, or
  *         @f$n_x n_y@f$ exceeds 16384 points.
  * @throws ConvergenceException If product weights are nonfinite or fail
@@ -47,7 +47,7 @@ namespace svmp::FE::quadrature {
  * with the same ordering, validation and exceptions.
  * @param p Effective degree target in [0, 255] after any reduction.
  * @param line_rule Line rule with 1 to 128 points and exactness at least @p p.
- * @return Owning Quad rule with the exactness of @p line_rule.
+ * @return Quad rule with the exactness of @p line_rule.
  */
 [[nodiscard]] QuadratureRule make_quadrilateral_rule(int p, const QuadratureRule& line_rule);
 
