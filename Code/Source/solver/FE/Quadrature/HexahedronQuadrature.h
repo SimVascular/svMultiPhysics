@@ -35,7 +35,7 @@ namespace svmp::FE::quadrature {
  * @param x_rule Line rule for the first coordinate.
  * @param y_rule Line rule for the second coordinate.
  * @param z_rule Line rule for the third coordinate.
- * @return Owning Hex rule with measure 8 and the smallest declared factor degree.
+ * @return Hex rule with measure 8 and the smallest declared factor degree.
  * @throws InvalidArgumentException If an input violates these requirements
  *         or the product exceeds @f$128^3@f$ points.
  * @throws ConvergenceException If a weight is nonfinite or the weights
@@ -50,7 +50,7 @@ namespace svmp::FE::quadrature {
  * with the same validation and ordering.
  * @param p Minimum degree in each coordinate (0 through 255).
  * @param line_rule Line rule with 1 through 128 points and degree at least @p p.
- * @return Owning Hex rule with the line degree and @f$n^3@f$ samples for
+ * @return Hex rule with the line degree and @f$n^3@f$ samples for
  *         @f$n@f$ line points.
  */
 [[nodiscard]] QuadratureRule make_hexahedron_rule(int p, const QuadratureRule& line_rule);
