@@ -56,7 +56,14 @@ TEST(SharedLibrary, ThrowsForMissingSymbol) {
 
 TEST(SharedLibrary, ThrowsForSymbolFromAnotherFile) {
   // dlsym also searches the dependencies of the library, so malloc is found in
-  // the C library, a different file than the fixture library.
+  // the C library, a different file than the fixture library. The message
+  // tells this error apart from a symbol that is not found at all.
   const SharedLibrary library(SHARED_LIBRARY_TEST_DIR, fixture_name);
-  EXPECT_THROW(library.get_symbol("malloc"), DependencyException);
+  try {
+    library.get_symbol("malloc");
+    FAIL() << "get_symbol did not throw";
+  } catch (const DependencyException& exception) {
+    const std::string message = exception.what();
+    EXPECT_NE(message.find("was loaded from"), std::string::npos) << message;
+  }
 }
