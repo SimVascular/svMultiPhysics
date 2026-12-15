@@ -17,5 +17,7 @@ var searchData=
   ['quadratureweight_14',['QuadratureWeight',['../group___f_e___common_types.html#gaa382b5e80565dedac7d0abee3b0efc91',1,'svmp::FE']]],
   ['quadratureweighttag_15',['QuadratureWeightTag',['../structsvmp_1_1_f_e_1_1_quadrature_weight_tag.html',1,'svmp::FE']]],
   ['quadrilateral_16',['Quadrilateral',['../group___f_e___basis.html#gga5b32f7e0042b0bddc6330a056d80f63dab1aa854f21a681be6412a6df6340ab00',1,'svmp::FE::basis']]],
-  ['queuetype_17',['queueType',['../classutils_1_1queue_type.html',1,'utils']]]
+  ['quadrilateralquadrature_2ecpp_17',['QuadrilateralQuadrature.cpp',['../_quadrilateral_quadrature_8cpp.html',1,'']]],
+  ['quadrilateralquadrature_2eh_18',['QuadrilateralQuadrature.h',['../_quadrilateral_quadrature_8h.html',1,'']]],
+  ['queuetype_19',['queueType',['../classutils_1_1queue_type.html',1,'utils']]]
 ];

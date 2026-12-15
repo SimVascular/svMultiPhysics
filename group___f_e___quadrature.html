@@ -127,6 +127,10 @@ Files</h2></td></tr>
 <tr class="memdesc:_quadrature_rule_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Internal construction and structural validation for quadrature rules. <br /></td></tr>
 <tr class="memitem:QuadratureRule_2Eh" id="r_QuadratureRule_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_quadrature_rule_8h.html">QuadratureRule.h</a></td></tr>
 <tr class="memdesc:_quadrature_rule_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Value type for reference-space quadrature rules. <br /></td></tr>
+<tr class="memitem:QuadrilateralQuadrature_2Ecpp" id="r_QuadrilateralQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_quadrilateral_quadrature_8cpp.html">QuadrilateralQuadrature.cpp</a></td></tr>
+<tr class="memdesc:_quadrilateral_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Compose supplied line rules on the reference square. <br /></td></tr>
+<tr class="memitem:QuadrilateralQuadrature_2Eh" id="r_QuadrilateralQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_quadrilateral_quadrature_8h.html">QuadrilateralQuadrature.h</a></td></tr>
+<tr class="memdesc:_quadrilateral_quadrature_8h"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tensor product quadrature on the reference square. <br /></td></tr>
 <tr class="memitem:SymmetricTetrahedronQuadrature_2Ecpp" id="r_SymmetricTetrahedronQuadrature_2Ecpp"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_tetrahedron_quadrature_8cpp.html">SymmetricTetrahedronQuadrature.cpp</a></td></tr>
 <tr class="memdesc:_symmetric_tetrahedron_quadrature_8cpp"><td class="mdescLeft">&#160;</td><td class="mdescRight">Symmetric tetrahedron tables and ordered barycentric permutations. <br /></td></tr>
 <tr class="memitem:SymmetricTetrahedronQuadrature_2Eh" id="r_SymmetricTetrahedronQuadrature_2Eh"><td class="memItemLeft" align="right" valign="top">file &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="_symmetric_tetrahedron_quadrature_8h.html">SymmetricTetrahedronQuadrature.h</a></td></tr>
@@ -164,6 +168,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga208d5d7639710707f6daecba7e5e5151"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the largest supported Gauss-Legendre exactness request.  <br /></td></tr>
 <tr class="memitem:ga80ed633f39880e6080f67a9b969fee32" id="r_ga80ed633f39880e6080f67a9b969fee32"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga80ed633f39880e6080f67a9b969fee32">svmp::FE::quadrature::make_gauss_legendre_rule</a> (int requested_exactness)</td></tr>
 <tr class="memdesc:ga80ed633f39880e6080f67a9b969fee32"><td class="mdescLeft">&#160;</td><td class="mdescRight">Generate a Gauss-Legendre rule on \([-1,1]\) with at least the requested exactness.  <br /></td></tr>
+<tr class="memitem:ga904a403a06d98921a92a07cc38fabb40" id="r_ga904a403a06d98921a92a07cc38fabb40"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga904a403a06d98921a92a07cc38fabb40">svmp::FE::quadrature::make_quadrilateral_rule</a> (int px, int py, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;x_rule, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;y_rule)</td></tr>
+<tr class="memdesc:ga904a403a06d98921a92a07cc38fabb40"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tensor product of two line rules on \([-1,1]^2\).  <br /></td></tr>
+<tr class="memitem:gaa4266dfd51d5df1ea6e5d7488b588ec1" id="r_gaa4266dfd51d5df1ea6e5d7488b588ec1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gaa4266dfd51d5df1ea6e5d7488b588ec1">svmp::FE::quadrature::make_quadrilateral_rule</a> (int p, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;line_rule)</td></tr>
+<tr class="memdesc:gaa4266dfd51d5df1ea6e5d7488b588ec1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reuse one line rule in both directions of \([-1,1]^2\).  <br /></td></tr>
 <tr class="memitem:gad0050774babec7f115e1428f9ba2ef61" id="r_gad0050774babec7f115e1428f9ba2ef61"><td class="memItemLeft" align="right" valign="top">constexpr int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gad0050774babec7f115e1428f9ba2ef61">svmp::FE::quadrature::max_symmetric_tetrahedron_exactness</a> () noexcept</td></tr>
 <tr class="memdesc:gad0050774babec7f115e1428f9ba2ef61"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the highest tabulated symmetric tetrahedron degree.  <br /></td></tr>
 <tr class="memitem:ga5ad9dba8dd4bb8dbcd74d5831e64b9b0" id="r_ga5ad9dba8dd4bb8dbcd74d5831e64b9b0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga5ad9dba8dd4bb8dbcd74d5831e64b9b0">svmp::FE::quadrature::make_symmetric_tetrahedron_rule</a> (int requested_exactness)</td></tr>
@@ -315,6 +323,104 @@ Functions</h2></td></tr>
   <table class="exception">
     <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_invalid_argument_exception.html" title="An argument failed validation.">InvalidArgumentException</a></td><td>If <code class="param">requested_exactness</code> is outside the supported range; checked before point-count conversion or allocation. </td></tr>
     <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_convergence_exception.html" title="Iterative process failed to converge.">ConvergenceException</a></td><td>If root refinement or final numerical validation fails. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="gaa4266dfd51d5df1ea6e5d7488b588ec1" name="gaa4266dfd51d5df1ea6e5d7488b588ec1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaa4266dfd51d5df1ea6e5d7488b588ec1">&#9670;&#160;</a></span>make_quadrilateral_rule() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_quadrilateral_rule </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>line_rule</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Reuse one line rule in both directions of \([-1,1]^2\). </p>
+<p>Equivalent to make_quadrilateral_rule(p, p, line_rule, line_rule), with the same ordering, validation and exceptions. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">p</td><td>Effective degree target in [0, 255] after any reduction. </td></tr>
+    <tr><td class="paramname">line_rule</td><td>Line rule with 1 to 128 points and exactness at least <code class="param">p</code>. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>Quad rule with the exactness of <code class="param">line_rule</code>. </dd></dl>
+
+</div>
+</div>
+<a id="ga904a403a06d98921a92a07cc38fabb40" name="ga904a403a06d98921a92a07cc38fabb40"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga904a403a06d98921a92a07cc38fabb40">&#9670;&#160;</a></span>make_quadrilateral_rule() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> svmp::FE::quadrature::make_quadrilateral_rule </td>
+          <td>(</td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>px</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>py</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>x_rule</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>y_rule</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Tensor product of two line rules on \([-1,1]^2\). </p>
+<p>The y index varies fastest. Sample \(i n_y + j\) has point \((x_i,y_j,0)\) and weight \(w_i^x w_j^y\). Both factors retain their order, including duplicate nodes and signed or zero weights. For reduced integration, pass the reduced targets and matching factors.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">px</td><td>Target degree in x (0 to 255). </td></tr>
+    <tr><td class="paramname">py</td><td>Target degree in y (0 to 255). </td></tr>
+    <tr><td class="paramname">x_rule</td><td>Nonempty Line rule on \([-1,1]\) with measure 2 and declared exactness \(e_x \geq p_x\). </td></tr>
+    <tr><td class="paramname">y_rule</td><td>Nonempty Line rule on \([-1,1]\) with measure 2 and declared exactness \(e_y \geq p_y\). </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>Quad rule with measure 4 and exactness \(\min(e_x,e_y)\). </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_invalid_argument_exception.html" title="An argument failed validation.">InvalidArgumentException</a></td><td>If a target or factor is invalid, or \(n_x n_y\) exceeds 16384 points. </td></tr>
+    <tr><td class="paramname"><a class="el" href="classsvmp_1_1_f_e_1_1_convergence_exception.html" title="Iterative process failed to converge.">ConvergenceException</a></td><td>If product weights are nonfinite or fail to reproduce measure 4 within roundoff. </td></tr>
   </table>
   </dd>
 </dl>

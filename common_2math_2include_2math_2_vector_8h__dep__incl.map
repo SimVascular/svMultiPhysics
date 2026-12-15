@@ -1,56 +1,62 @@
 <map id="solver/common/math/include/math/Vector.h" name="solver/common/math/include/math/Vector.h">
-<area shape="rect" id="Node000001" title="Fixed&#45;size vector types for FE computations, backed by Eigen." alt="" coords="697,5,863,50"/>
-<area shape="rect" id="Node000002" href="$_basis_function_8h_source.html" title=" " alt="" coords="423,199,649,227"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="680,44,627,66,601,81,578,100,561,124,549,151,539,200,535,197,544,149,556,121,574,96,598,77,625,61,684,42"/>
-<area shape="rect" id="Node000006" href="$_node_ordering_conventions_8h_source.html" title=" " alt="" coords="785,98,999,143"/>
-<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="819,57,868,98,863,97,818,62"/>
-<area shape="rect" id="Node000008" href="$_quadrature_rule_8h.html" title="Value type for reference&#45;space quadrature rules." alt="" coords="1322,98,1481,143"/>
-<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="879,41,1325,107,1319,108,879,46"/>
-<area shape="rect" id="Node000023" href="$_matrix_8h.html" title="Fixed&#45;size matrix types for FE computations, backed by Eigen." alt="" coords="588,98,756,143"/>
-<area shape="poly" id="edge30_Node000001_Node000023" title=" " alt="" coords="745,59,699,100,697,95,741,61"/>
-<area shape="rect" id="Node000003" href="$_basis_factory_8h.html" title="Runtime creation of basis families." alt="" coords="5,309,222,336"/>
-<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="455,233,234,286,153,311,151,306,233,281,458,229"/>
-<area shape="rect" id="Node000004" href="$_lagrange_basis_8h_source.html" title=" " alt="" coords="245,300,430,345"/>
-<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="501,234,379,302,377,297,496,235"/>
-<area shape="rect" id="Node000005" href="$_serendipity_basis_8h.html" title="Reduced&#45;degree&#45;of&#45;freedom serendipity bases." alt="" coords="454,300,653,345"/>
-<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="542,240,552,301,548,299,539,244"/>
-<area shape="rect" id="Node000007" href="$test___quadrature_generators_8cpp.html" title="Tests for line and triangle quadrature generators." alt="" coords="1124,283,1354,362"/>
-<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="899,156,913,197,924,217,938,233,959,250,979,260,1018,269,1061,271,1113,281,1126,287,1121,286,1112,286,1060,277,1017,274,977,265,956,254,934,237,919,220,908,200,896,160"/>
-<area shape="poly" id="edge8_Node000008_Node000007" title=" " alt="" coords="1377,153,1272,285,1269,280,1372,156"/>
-<area shape="rect" id="Node000009" href="$_duffy_quadrature_8h_source.html" title=" " alt="" coords="1805,191,1963,235"/>
-<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="1496,134,1794,188,1807,193,1802,193,1793,193,1496,140"/>
-<area shape="rect" id="Node000012" href="$_gauss_lobatto_quadrature_8h.html" title="Bounded Gauss&#45;Lobatto&#45;Legendre quadrature generation on the reference line." alt="" coords="674,191,873,235"/>
-<area shape="poly" id="edge12_Node000008_Node000012" title=" " alt="" coords="1304,136,874,200,873,195,1310,135"/>
-<area shape="rect" id="Node000014" href="$_gauss_quadrature_8h.html" title="Bounded Gauss&#45;Legendre quadrature generation on the reference line." alt="" coords="948,191,1106,235"/>
-<area shape="poly" id="edge15_Node000008_Node000014" title=" " alt="" coords="1310,144,1107,195,1106,190,1305,145"/>
-<area shape="rect" id="Node000016" href="$_quadrature_rule_8cpp.html" title="Internal construction and structural validation for quadrature rules." alt="" coords="1130,191,1289,235"/>
-<area shape="poly" id="edge18_Node000008_Node000016" title=" " alt="" coords="1344,149,1256,193,1254,188,1339,150"/>
-<area shape="rect" id="Node000017" href="$_symmetric_tetrahedron_quadrature_8h.html" title="Tabulated symmetric quadrature on the unit tetrahedron." alt="" coords="2199,191,2457,235"/>
-<area shape="poly" id="edge19_Node000008_Node000017" title=" " alt="" coords="1496,125,1804,150,2187,188,2201,192,2196,192,2187,193,1803,155,1496,131"/>
-<area shape="rect" id="Node000019" href="$_symmetric_triangle_quadrature_8h.html" title="Contained Dunavant rules on the unit right triangle." alt="" coords="1363,191,1595,235"/>
-<area shape="poly" id="edge21_Node000008_Node000019" title=" " alt="" coords="1431,152,1463,191,1458,190,1429,157"/>
-<area shape="rect" id="Node000021" href="$_tetrahedron_quadrature_8h.html" title="Centroid and bounded Duffy quadrature on the unit right tetrahedron." alt="" coords="1988,191,2175,235"/>
-<area shape="poly" id="edge24_Node000008_Node000021" title=" " alt="" coords="1496,128,1716,153,1975,188,1990,193,1985,193,1974,193,1715,158,1496,134"/>
-<area shape="rect" id="Node000022" href="$_triangle_quadrature_8h.html" title="Centroid and bounded Duffy quadrature on the unit right triangle." alt="" coords="1620,191,1781,235"/>
-<area shape="poly" id="edge27_Node000008_Node000022" title=" " alt="" coords="1488,145,1631,190,1626,190,1487,150"/>
-<area shape="rect" id="Node000010" href="$_tetrahedron_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into tetrahedron rules." alt="" coords="1926,300,2128,345"/>
-<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="1926,242,2001,300,1995,299,1924,247"/>
-<area shape="rect" id="Node000011" href="$_triangle_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into triangle rules." alt="" coords="1672,300,1848,345"/>
-<area shape="poly" id="edge11_Node000009_Node000011" title=" " alt="" coords="1850,245,1786,302,1784,297,1845,247"/>
-<area shape="poly" id="edge13_Node000012_Node000007" title=" " alt="" coords="889,232,1113,281,1126,287,1121,286,1112,286,888,238"/>
-<area shape="rect" id="Node000013" href="$_gauss_lobatto_quadrature_8cpp.html" title="Exactness&#45;requested generation of bounded Gauss&#45;Lobatto&#45;Legendre line rules." alt="" coords="677,300,891,345"/>
-<area shape="poly" id="edge14_Node000012_Node000013" title=" " alt="" coords="779,249,784,301,780,298,775,253"/>
-<area shape="poly" id="edge16_Node000014_Node000007" title=" " alt="" coords="1084,240,1165,283,1160,282,1083,245"/>
-<area shape="rect" id="Node000015" href="$_gauss_quadrature_8cpp.html" title="Exactness&#45;requested generation of bounded Gauss&#45;Legendre line rules." alt="" coords="935,300,1100,345"/>
-<area shape="poly" id="edge17_Node000014_Node000015" title=" " alt="" coords="1026,249,1021,302,1017,298,1022,253"/>
-<area shape="rect" id="Node000018" href="$_symmetric_tetrahedron_quadrature_8cpp.html" title="Symmetric tetrahedron tables and ordered barycentric permutations." alt="" coords="2178,300,2452,345"/>
-<area shape="poly" id="edge20_Node000017_Node000018" title=" " alt="" coords="2326,249,2319,302,2316,298,2322,253"/>
-<area shape="poly" id="edge22_Node000019_Node000007" title=" " alt="" coords="1419,242,1326,285,1325,280,1414,243"/>
-<area shape="rect" id="Node000020" href="$_symmetric_triangle_quadrature_8cpp.html" title="Fixed, contained Dunavant tables and ordered symmetry expansion." alt="" coords="1378,300,1625,345"/>
-<area shape="poly" id="edge23_Node000019_Node000020" title=" " alt="" coords="1488,249,1499,301,1495,298,1485,253"/>
-<area shape="poly" id="edge26_Node000021_Node000010" title=" " alt="" coords="2066,248,2039,302,2036,297,2061,251"/>
-<area shape="poly" id="edge25_Node000021_Node000018" title=" " alt="" coords="2143,240,2270,300,2265,299,2142,245"/>
-<area shape="poly" id="edge28_Node000022_Node000007" title=" " alt="" coords="1607,235,1483,261,1366,286,1354,289,1354,284,1365,281,1482,256,1602,236"/>
-<area shape="poly" id="edge29_Node000022_Node000011" title=" " alt="" coords="1721,247,1750,301,1746,298,1718,251"/>
-<area shape="poly" id="edge31_Node000023_Node000002" title=" " alt="" coords="630,150,557,201,555,196,625,152"/>
+<area shape="rect" id="Node000001" title="Fixed&#45;size vector types for FE computations, backed by Eigen." alt="" coords="751,5,917,50"/>
+<area shape="rect" id="Node000002" href="$_basis_function_8h_source.html" title=" " alt="" coords="447,199,674,227"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="733,48,682,70,631,100,608,124,590,151,567,201,563,197,585,149,604,120,628,96,680,65,738,46"/>
+<area shape="rect" id="Node000006" href="$_node_ordering_conventions_8h_source.html" title=" " alt="" coords="839,98,1053,143"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="873,57,922,98,916,97,872,62"/>
+<area shape="rect" id="Node000008" href="$_quadrature_rule_8h.html" title="Value type for reference&#45;space quadrature rules." alt="" coords="1495,98,1653,143"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="932,38,1497,108,1492,110,932,44"/>
+<area shape="rect" id="Node000025" href="$_matrix_8h.html" title="Fixed&#45;size matrix types for FE computations, backed by Eigen." alt="" coords="642,98,810,143"/>
+<area shape="poly" id="edge34_Node000001_Node000025" title=" " alt="" coords="799,59,753,100,750,95,794,61"/>
+<area shape="rect" id="Node000003" href="$_basis_factory_8h.html" title="Runtime creation of basis families." alt="" coords="228,309,445,336"/>
+<area shape="poly" id="edge2_Node000002_Node000003" title=" " alt="" coords="522,234,365,311,363,306,517,234"/>
+<area shape="rect" id="Node000004" href="$_lagrange_basis_8h_source.html" title=" " alt="" coords="468,300,653,345"/>
+<area shape="poly" id="edge3_Node000002_Node000004" title=" " alt="" coords="562,240,563,302,558,298,559,244"/>
+<area shape="rect" id="Node000005" href="$_serendipity_basis_8h.html" title="Reduced&#45;degree&#45;of&#45;freedom serendipity bases." alt="" coords="5,300,204,345"/>
+<area shape="poly" id="edge4_Node000002_Node000005" title=" " alt="" coords="462,231,346,256,217,286,164,302,163,297,216,281,345,250,468,229"/>
+<area shape="rect" id="Node000007" href="$test___quadrature_generators_8cpp.html" title="Tests for line and triangle quadrature generators." alt="" coords="1187,283,1416,362"/>
+<area shape="poly" id="edge6_Node000006_Node000007" title=" " alt="" coords="952,156,967,198,977,217,992,233,1014,250,1035,261,1076,269,1121,271,1176,281,1189,287,1184,286,1175,286,1120,277,1075,275,1033,266,1011,255,988,237,973,220,962,200,950,160"/>
+<area shape="poly" id="edge8_Node000008_Node000007" title=" " alt="" coords="1482,132,1371,158,1327,173,1300,192,1289,213,1286,236,1291,285,1287,281,1280,236,1284,211,1296,189,1324,169,1370,152,1477,133"/>
+<area shape="rect" id="Node000009" href="$_duffy_quadrature_8h_source.html" title=" " alt="" coords="1897,191,2056,235"/>
+<area shape="poly" id="edge9_Node000008_Node000009" title=" " alt="" coords="1668,140,1885,188,1899,194,1894,193,1884,193,1668,145"/>
+<area shape="rect" id="Node000013" href="$_gauss_lobatto_quadrature_8h.html" title="Bounded Gauss&#45;Lobatto&#45;Legendre quadrature generation on the reference line." alt="" coords="728,191,927,235"/>
+<area shape="poly" id="edge13_Node000008_Node000013" title=" " alt="" coords="1477,133,990,193,928,201,927,196,990,188,1482,132"/>
+<area shape="rect" id="Node000015" href="$_gauss_quadrature_8h.html" title="Bounded Gauss&#45;Legendre quadrature generation on the reference line." alt="" coords="1495,191,1653,235"/>
+<area shape="poly" id="edge16_Node000008_Node000015" title=" " alt="" coords="1576,156,1576,192,1572,189,1572,160"/>
+<area shape="rect" id="Node000017" href="$_quadrature_rule_8cpp.html" title="Internal construction and structural validation for quadrature rules." alt="" coords="2080,191,2238,235"/>
+<area shape="poly" id="edge20_Node000008_Node000017" title=" " alt="" coords="1669,130,1854,154,2068,188,2082,193,2077,193,2067,193,1853,159,1668,135"/>
+<area shape="rect" id="Node000018" href="$_quadrilateral_quadrature_8h.html" title="Tensor product quadrature on the reference square." alt="" coords="1678,191,1873,235"/>
+<area shape="poly" id="edge21_Node000008_Node000018" title=" " alt="" coords="1636,147,1730,190,1724,190,1636,152"/>
+<area shape="rect" id="Node000019" href="$_symmetric_tetrahedron_quadrature_8h.html" title="Tabulated symmetric quadrature on the unit tetrahedron." alt="" coords="2474,191,2732,235"/>
+<area shape="poly" id="edge23_Node000008_Node000019" title=" " alt="" coords="1669,124,2019,147,2240,166,2462,188,2476,192,2471,192,2462,193,2239,171,2018,153,1669,130"/>
+<area shape="rect" id="Node000021" href="$_symmetric_triangle_quadrature_8h.html" title="Contained Dunavant rules on the unit right triangle." alt="" coords="1002,191,1234,235"/>
+<area shape="poly" id="edge25_Node000008_Node000021" title=" " alt="" coords="1482,140,1228,193,1227,187,1477,141"/>
+<area shape="rect" id="Node000023" href="$_tetrahedron_quadrature_8h.html" title="Centroid and bounded Duffy quadrature on the unit right tetrahedron." alt="" coords="2263,191,2450,235"/>
+<area shape="poly" id="edge28_Node000008_Node000023" title=" " alt="" coords="1668,126,1931,149,2091,167,2250,188,2265,193,2260,193,2249,193,2090,172,1930,155,1668,131"/>
+<area shape="rect" id="Node000024" href="$_triangle_quadrature_8h.html" title="Centroid and bounded Duffy quadrature on the unit right triangle." alt="" coords="1309,191,1470,235"/>
+<area shape="poly" id="edge31_Node000008_Node000024" title=" " alt="" coords="1519,149,1434,193,1433,188,1514,151"/>
+<area shape="rect" id="Node000010" href="$_quadrilateral_quadrature_8cpp.html" title="Compose supplied line rules on the reference square." alt="" coords="1830,300,2040,345"/>
+<area shape="poly" id="edge10_Node000009_Node000010" title=" " alt="" coords="1965,249,1945,302,1942,298,1960,252"/>
+<area shape="rect" id="Node000011" href="$_tetrahedron_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into tetrahedron rules." alt="" coords="2117,300,2319,345"/>
+<area shape="poly" id="edge11_Node000009_Node000011" title=" " alt="" coords="2040,240,2172,300,2166,299,2039,245"/>
+<area shape="rect" id="Node000012" href="$_triangle_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into triangle rules." alt="" coords="1440,300,1617,345"/>
+<area shape="poly" id="edge12_Node000009_Node000012" title=" " alt="" coords="1884,236,1753,259,1698,269,1629,286,1580,302,1579,297,1628,281,1697,264,1752,254,1879,236"/>
+<area shape="poly" id="edge14_Node000013_Node000007" title=" " alt="" coords="942,233,1176,281,1189,287,1184,286,1175,286,942,239"/>
+<area shape="rect" id="Node000014" href="$_gauss_lobatto_quadrature_8cpp.html" title="Exactness&#45;requested generation of bounded Gauss&#45;Lobatto&#45;Legendre line rules." alt="" coords="677,300,892,345"/>
+<area shape="poly" id="edge15_Node000013_Node000014" title=" " alt="" coords="815,249,795,302,791,298,811,252"/>
+<area shape="poly" id="edge17_Node000015_Node000007" title=" " alt="" coords="1507,241,1400,285,1399,280,1502,242"/>
+<area shape="poly" id="edge19_Node000015_Node000010" title=" " alt="" coords="1668,237,1819,281,1873,300,1867,299,1817,286,1667,243"/>
+<area shape="rect" id="Node000016" href="$_gauss_quadrature_8cpp.html" title="Exactness&#45;requested generation of bounded Gauss&#45;Legendre line rules." alt="" coords="1640,300,1806,345"/>
+<area shape="poly" id="edge18_Node000015_Node000016" title=" " alt="" coords="1617,242,1696,300,1690,299,1615,247"/>
+<area shape="poly" id="edge22_Node000018_Node000010" title=" " alt="" coords="1821,242,1905,300,1900,299,1819,247"/>
+<area shape="rect" id="Node000020" href="$_symmetric_tetrahedron_quadrature_8cpp.html" title="Symmetric tetrahedron tables and ordered barycentric permutations." alt="" coords="2416,300,2689,345"/>
+<area shape="poly" id="edge24_Node000019_Node000020" title=" " alt="" coords="2589,248,2564,302,2561,298,2584,251"/>
+<area shape="poly" id="edge26_Node000021_Node000007" title=" " alt="" coords="1169,241,1238,283,1233,282,1168,246"/>
+<area shape="rect" id="Node000022" href="$_symmetric_triangle_quadrature_8cpp.html" title="Fixed, contained Dunavant tables and ordered symmetry expansion." alt="" coords="916,300,1163,345"/>
+<area shape="poly" id="edge27_Node000021_Node000022" title=" " alt="" coords="1095,247,1056,302,1054,297,1091,249"/>
+<area shape="poly" id="edge30_Node000023_Node000011" title=" " alt="" coords="2319,244,2247,302,2245,297,2314,246"/>
+<area shape="poly" id="edge29_Node000023_Node000020" title=" " alt="" coords="2410,241,2516,300,2510,299,2409,246"/>
+<area shape="poly" id="edge32_Node000024_Node000007" title=" " alt="" coords="1365,247,1335,285,1332,280,1360,249"/>
+<area shape="poly" id="edge33_Node000024_Node000012" title=" " alt="" coords="1431,243,1503,300,1498,299,1429,248"/>
+<area shape="poly" id="edge35_Node000025_Node000002" title=" " alt="" coords="676,149,586,201,583,196,671,151"/>
 </map>
