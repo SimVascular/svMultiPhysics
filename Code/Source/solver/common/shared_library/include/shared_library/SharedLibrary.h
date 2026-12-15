@@ -12,12 +12,16 @@ namespace svmp {
  * @brief A shared library opened with dlopen and closed on destruction.
  *
  * The library file is <name>.dylib on macOS and <name>.so otherwise.
- * With an empty folder, dlopen searches the dynamic loader path
- * (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH on macOS, rpath, and
- * system library folders) for that file name. With a folder, the library must
- * be loaded from that folder: on macOS, a file with the same name in a
- * DYLD_LIBRARY_PATH folder takes precedence over the given path, and
- * get_symbol() detects this.
+ * With an empty folder, dlopen searches for that file name, in order:
+ * - on Linux: LD_LIBRARY_PATH, the executable's rpath, the folders registered
+ *   with ldconfig, then the system library folders;
+ * - on macOS: DYLD_LIBRARY_PATH, the executable's rpath, the current working
+ *   directory, then DYLD_FALLBACK_LIBRARY_PATH (/usr/local/lib and /usr/lib if
+ *   unset).
+ *
+ * With a folder, the library must be loaded from that folder: on macOS, a file
+ * with the same name in a DYLD_LIBRARY_PATH folder takes precedence over the
+ * given path, and get_symbol() detects this.
  */
 class SharedLibrary {
  public:

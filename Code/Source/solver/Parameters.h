@@ -681,9 +681,12 @@ class CoupleGenBCParameters : public ParameterLists
 ///     library. The file name (libsvzero_interface.so on Linux,
 ///     libsvzero_interface.dylib on macOS) is appended automatically.
 ///     A relative folder is resolved from the current working directory.
-///     If omitted, the library is looked up by dlopen in the library
-///     search path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH
-///     on macOS, rpath, and system library folders).
+///     If omitted, dlopen searches for the file name, in order:
+///     - on Linux: LD_LIBRARY_PATH, the executable's rpath, the folders
+///       registered with ldconfig, then the system library folders;
+///     - on macOS: DYLD_LIBRARY_PATH, the executable's rpath, the current
+///       working directory, then DYLD_FALLBACK_LIBRARY_PATH (/usr/local/lib
+///       and /usr/lib if unset).
 //
 class svZeroDSolverInterfaceParameters : public ParameterLists
 {
@@ -730,9 +733,12 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 ///     library. The file name (libsvoned_interface.so on Linux,
 ///     libsvoned_interface.dylib on macOS) is appended automatically.
 ///     A relative folder is resolved from the current working directory.
-///     If omitted, the library is looked up by dlopen in the library
-///     search path (LD_LIBRARY_PATH on Linux, DYLD_FALLBACK_LIBRARY_PATH
-///     on macOS, rpath, and system library folders).
+///     If omitted, dlopen searches for the file name, in order:
+///     - on Linux: LD_LIBRARY_PATH, the executable's rpath, the folders
+///       registered with ldconfig, then the system library folders;
+///     - on macOS: DYLD_LIBRARY_PATH, the executable's rpath, the current
+///       working directory, then DYLD_FALLBACK_LIBRARY_PATH (/usr/local/lib
+///       and /usr/lib if unset).
 ///
 ///   Each coupled face specifies its own input file via
 ///   <Coupling_interface> <svOneDSolver_input_file> ... </svOneDSolver_input_file>

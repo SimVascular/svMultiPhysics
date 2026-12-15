@@ -78,6 +78,12 @@ std::vector<double> last_state_y(system_size);
 std::vector<double> last_state_ydot(system_size);
 std::vector<int> sol_IDs(2 * numCoupledSrfs);
 
+/// @brief Load the svZeroDSolver interface library, initialize a model from a
+/// configuration file, and register it in the interfaces map.
+///
+/// @param[in] lpn_library_folder Folder containing the library, or empty to
+///   search the dynamic loader path.
+/// @param[in] lpn_json_file svZeroDSolver configuration file (JSON).
 void create_svZeroD_model(const std::string& lpn_library_folder, const std::string& lpn_json_file)
 {
   auto interface = new LPNSolverInterface();
