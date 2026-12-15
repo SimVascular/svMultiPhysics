@@ -48,12 +48,10 @@ bool robin_parameters_requested(const RobinParameters& robin_params)
          robin_params.damping.defined();
 }
 
-template <typename RobinParameters>
-void initialize_robin_bc(
+void initialize_cmm_tissue_support(
     Simulation* simulation,
-    const RobinParameters& robin_params,
-    bcType& lBc,
-    bool use_explicit_scalar_defaults)
+    const BoundaryConditionTissueSupportParameters& robin_params,
+    bcType& lBc)
 {
   auto& com_mod = simulation->com_mod;
   const bool use_spatial_values = robin_params.spatial_values_file_path.defined();
@@ -75,12 +73,8 @@ void initialize_robin_bc(
     return;
   }
 
-  const double stiffness = (use_explicit_scalar_defaults && !scalar_stiffness_defined)
-                               ? 0.0
-                               : robin_params.stiffness.value();
-  const double damping = (use_explicit_scalar_defaults && !scalar_damping_defined)
-                             ? 0.0
-                             : robin_params.damping.value();
+  const double stiffness = scalar_stiffness_defined ? robin_params.stiffness.value() : 0.0;
+  const double damping = scalar_damping_defined ? robin_params.damping.value() : 0.0;
 
   lBc.robin_bc = RobinBoundaryCondition(
       stiffness,
@@ -584,13 +578,21 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   }
 
   // Stiffness and damping parameters for Robin BC
-  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Robin))) {
-    if (bc_params->tissue_support.value_set) {
-      throw std::runtime_error(
-          "[read_bc] Tissue_support is only valid on a Type = CMM boundary condition.");
+  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Robin))) { 
+    
+    // Read VTP file path for per-node stiffness and damping (optional)
+    if (bc_params->spatial_values_file_path.defined()) {
+      lBc.robin_bc = RobinBoundaryCondition(bc_params->spatial_values_file_path.value(), 
+                                            bc_params->apply_along_normal_direction.value(),
+                                            com_mod.msh[lBc.iM].fa[lBc.iFa],
+                                            simulation->logger);
+    } else {
+      lBc.robin_bc = RobinBoundaryCondition(bc_params->stiffness.value(), 
+                                            bc_params->damping.value(),
+                                            bc_params->apply_along_normal_direction.value(),
+                                            com_mod.msh[lBc.iM].fa[lBc.iFa],
+                                            simulation->logger);
     }
-
-    initialize_robin_bc(simulation, *bc_params, lBc, false);
   }
 
   if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_CMM))) {
@@ -623,7 +625,7 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
     }
 
     if (robin_requested) {
-      initialize_robin_bc(simulation, tissue_support, lBc, true);
+      initialize_cmm_tissue_support(simulation, tissue_support, lBc);
     }
   }
 

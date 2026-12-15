@@ -1,6 +1,5 @@
 import numpy as np
 
-import glob
 import math
 import pytest
 import os
@@ -148,20 +147,6 @@ def n_proc(request):
     return request.param
 
 
-def resolve_case_dir(folder):
-    if os.path.isabs(folder):
-        return folder
-    return os.path.join(this_file_dir, folder)
-
-
-def solver_command(folder, name, n_proc):
-    exe = cpp_exec_p if "petsc" in folder else cpp_exec
-    cmd = ["mpirun"]
-    if n_proc > 1 and OVERSUBSCRIBE_FLAG:
-        cmd.append(OVERSUBSCRIBE_FLAG)
-    return cmd + ["-np", str(n_proc), exe, name]
-
-
 def run_by_name(folder, name, t_max, n_proc=1, clean=True, timeout=None):
     """
     Run a test case and return results
@@ -175,14 +160,23 @@ def run_by_name(folder, name, t_max, n_proc=1, clean=True, timeout=None):
     Simulation results
     """
 
-    folder = resolve_case_dir(folder)
     # remove old results folders if they exist
     dir_path = os.path.join(folder, str(n_proc) + "-procs")
     if clean and os.path.exists(dir_path):
         shutil.rmtree(dir_path)
 
     # run simulation (PETSc tests use a dedicated build; see cpp_exec_p)
-    cmd = solver_command(folder, name, n_proc)
+    exe = cpp_exec_p if "petsc" in folder else cpp_exec
+    cmd = list(filter(None,
+        [
+            "mpirun",
+            OVERSUBSCRIBE_FLAG if n_proc > 1 else "",
+            "-np",
+            str(n_proc),
+            exe,
+            name,
+        ]
+    ))
 
     # Run the command while capturing the return code and stderr output. This
     # way, if something goes wrong, we can raise an appropriate error message.
@@ -242,7 +236,7 @@ def run_with_reference(
         name_ref = "result_" + str(t_max).zfill(3) + ".vtu"
 
     # run simulation
-    folder = os.path.join(this_file_dir, "cases", base_folder, test_folder)
+    folder = os.path.join("cases", base_folder, test_folder)
     res = run_by_name(folder, name_inp, t_max, n_proc, clean)
 
     # read reference
@@ -322,164 +316,3 @@ def run_with_reference(
     # check all fields first and then throw error if any failed
     if msg:
         raise AssertionError(msg)
-
-
-def run_expect_failure(folder, name="solver.xml", n_proc=1):
-    folder = resolve_case_dir(folder)
-    cmd = solver_command(folder, name, n_proc)
-
-    return subprocess.run(cmd, cwd=folder, capture_output=True, text=True)
-
-
-def run_with_displacement_mean_reduction(
-    base_folder,
-    baseline_folder,
-    test_folder,
-    n_proc=1,
-    t_max=1,
-    min_reduction=0.05,
-    name_inp="solver.xml",
-):
-    """
-    Run a baseline and comparison case and assert the mean displacement
-    magnitude of the comparison run is reduced by at least min_reduction.
-    """
-    baseline_path = os.path.join(this_file_dir, "cases", base_folder, baseline_folder)
-    test_path = os.path.join(this_file_dir, "cases", base_folder, test_folder)
-
-    baseline = run_by_name(baseline_path, name_inp, t_max, n_proc)
-    test = run_by_name(test_path, name_inp, t_max, n_proc)
-
-    if "Displacement" not in baseline.point_data:
-        raise ValueError("Field Displacement not in baseline result")
-    if "Displacement" not in test.point_data:
-        raise ValueError("Field Displacement not in comparison result")
-
-    baseline_mean = np.linalg.norm(baseline.point_data["Displacement"], axis=1).mean()
-    test_mean = np.linalg.norm(test.point_data["Displacement"], axis=1).mean()
-
-    if baseline_mean <= 0.0:
-        raise AssertionError("Baseline mean displacement magnitude must be positive")
-
-    reduction = 1.0 - test_mean / baseline_mean
-    if reduction < min_reduction:
-        raise AssertionError(
-            "Mean displacement magnitude reduction was "
-            f"{reduction:.2%}, below the required {min_reduction:.2%}. "
-            f"Baseline={baseline_mean:.6e}, comparison={test_mean:.6e}"
-        )
-
-
-def _read_wall_node_ids_and_normals(wall_surface_path):
-    """
-    Read wall GlobalNodeIDs and consistent point normals from the undeformed
-    wall surface.
-    """
-    import vtk
-
-    reader = vtk.vtkXMLPolyDataReader()
-    reader.SetFileName(wall_surface_path)
-    reader.Update()
-
-    normal_generator = vtk.vtkPolyDataNormals()
-    normal_generator.SetInputData(reader.GetOutput())
-    normal_generator.ComputePointNormalsOn()
-    normal_generator.ComputeCellNormalsOff()
-    normal_generator.SplittingOff()
-    normal_generator.ConsistencyOn()
-    normal_generator.AutoOrientNormalsOn()
-    normal_generator.Update()
-
-    surface = normal_generator.GetOutput()
-    node_id_array = surface.GetPointData().GetArray("GlobalNodeID")
-    normal_array = surface.GetPointData().GetNormals()
-
-    if node_id_array is None:
-        raise ValueError(f"GlobalNodeID array not found in wall surface: {wall_surface_path}")
-    if normal_array is None:
-        raise ValueError(f"Point normals not found in wall surface: {wall_surface_path}")
-
-    n_points = surface.GetNumberOfPoints()
-    node_ids = np.zeros(n_points, dtype=int)
-    normals = np.zeros((n_points, 3), dtype=float)
-
-    for i in range(n_points):
-        node_ids[i] = int(node_id_array.GetTuple1(i)) - 1
-        normals[i, :] = normal_array.GetTuple3(i)
-
-    normal_magnitudes = np.linalg.norm(normals, axis=1)
-    if np.any(normal_magnitudes <= 0.0):
-        raise AssertionError("Wall surface contains zero-length normals")
-
-    normals /= normal_magnitudes[:, np.newaxis]
-    return node_ids, normals
-
-
-def _get_saved_result_paths(folder, n_proc=1):
-    result_dir = os.path.join(resolve_case_dir(folder), f"{n_proc}-procs")
-    result_paths = sorted(glob.glob(os.path.join(result_dir, "result_*.vtu")))
-
-    if not result_paths:
-        raise RuntimeError(f"No saved VTU results found in {result_dir}")
-
-    return result_paths
-
-
-def _compute_normalized_loop_area(pressure_values, displacement_values):
-    pressure_closed = np.append(pressure_values, pressure_values[0])
-    displacement_closed = np.append(displacement_values, displacement_values[0])
-
-    area = 0.5 * np.abs(
-        np.dot(pressure_closed[:-1], displacement_closed[1:])
-        - np.dot(displacement_closed[:-1], pressure_closed[1:])
-    )
-
-    pressure_range = pressure_values.max() - pressure_values.min()
-    displacement_range = displacement_values.max() - displacement_values.min()
-
-    if pressure_range <= 0.0:
-        raise AssertionError("Pressure range must be positive for hysteresis analysis")
-    if displacement_range <= 0.0:
-        raise AssertionError("Normal displacement range must be positive for hysteresis analysis")
-
-    return area / (pressure_range * displacement_range), pressure_range, displacement_range
-
-
-def extract_pressure_displacement_loop_metrics(folder, wall_surface_path, n_proc=1):
-    """
-    Compute mean wall pressure and mean wall-normal displacement over the saved
-    result series, then return the normalized hysteresis loop area.
-    """
-    wall_surface_path = resolve_case_dir(wall_surface_path)
-    wall_node_ids, wall_normals = _read_wall_node_ids_and_normals(wall_surface_path)
-    result_paths = _get_saved_result_paths(folder, n_proc=n_proc)
-
-    pressure_series = np.zeros(len(result_paths), dtype=float)
-    displacement_series = np.zeros(len(result_paths), dtype=float)
-
-    for i, result_path in enumerate(result_paths):
-        result = meshio.read(result_path)
-
-        if "Pressure" not in result.point_data:
-            raise ValueError(f"Field Pressure not found in simulation result: {result_path}")
-        if "Displacement" not in result.point_data:
-            raise ValueError(f"Field Displacement not found in simulation result: {result_path}")
-
-        wall_pressure = result.point_data["Pressure"][wall_node_ids]
-        wall_displacement = result.point_data["Displacement"][wall_node_ids]
-
-        pressure_series[i] = wall_pressure.mean()
-        displacement_series[i] = np.einsum("ij,ij->i", wall_displacement, wall_normals).mean()
-
-    area, pressure_range, displacement_range = _compute_normalized_loop_area(
-        pressure_series, displacement_series
-    )
-
-    return {
-        "num_samples": len(result_paths),
-        "pressure_series": pressure_series,
-        "displacement_series": displacement_series,
-        "normalized_area": area,
-        "pressure_range": pressure_range,
-        "displacement_range": displacement_range,
-    }
