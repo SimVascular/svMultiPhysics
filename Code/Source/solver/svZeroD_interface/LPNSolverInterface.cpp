@@ -4,7 +4,6 @@
 #include "LPNSolverInterface.h"
 #include <iostream>
 #include <string>
-#include "Core/Exception.h"
 
 //--------------------
 // LPNSolverInterface
