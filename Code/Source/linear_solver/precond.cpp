@@ -327,8 +327,10 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   Array<double> Wr(dof,nNo), Wc(dof,nNo);
   Wr = 1.0;
 
+  bool has_coupled_face = false;
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
     auto& face = lhs.face[faIn];
+    has_coupled_face = has_coupled_face || face.coupledFlag;
     if (!face.incFlag) {
       continue;
     }
@@ -353,7 +355,10 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   Wr = Wr - 0.5;
   Wr = Wr / abs(Wr);
   Wr = (Wr + abs(Wr)) * 0.5;
-  const Array<double> free_mask = Wr;
+  Array<double> free_mask;
+  if (has_coupled_face) {
+    free_mask = Wr;
+  }
 
   // Kill the row and column corresponding to Dirichlet BC
   //
@@ -547,8 +552,14 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   // Multipling R with Wr: R = Wr*R
   R = W1 * R;
 
-  // As in precond_diag, the Dirichlet components of the face vectors are zero.
-  scale_coupled_faces(lhs, dof, free_mask * W1, free_mask * W2);
+  if (has_coupled_face) {
+    // Reuse the work arrays to mask Dirichlet components without changing W1 or W2.
+    for (int i = 0; i < Wr.size(); ++i) {
+      Wr(i) = free_mask(i) * W1(i);
+      Wc(i) = free_mask(i) * W2(i);
+    }
+    scale_coupled_faces(lhs, dof, Wr, Wc);
+  }
 }
 
 //---------
