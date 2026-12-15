@@ -23,10 +23,10 @@ SharedLibrary::SharedLibrary(const std::string& folder, const std::string& name)
   path_ = from_folder_ ? (std::filesystem::path(folder) / file).string() : file;
 
   handle_ = dlopen(path_.c_str(), RTLD_LAZY);
-  throw_if<DependencyException>(
-      handle_ == nullptr,
-      "[SharedLibrary] Could not load shared library '" + path_ + "': " +
-          (handle_ ? "" : dlerror()));
+  if (handle_ == nullptr) {
+    raise<DependencyException>(
+        "[SharedLibrary] Could not load shared library '" + path_ + "': " + dlerror());
+  }
 }
 
 SharedLibrary::~SharedLibrary()
@@ -41,10 +41,11 @@ void* SharedLibrary::get_symbol(const std::string& symbol) const
 
   void* address = dlsym(handle_, symbol.c_str());
   const char* error = dlerror();
-  throw_if<DependencyException>(
-      error != nullptr,
-      "[SharedLibrary] Could not find the symbol '" + symbol + "' in the shared library '" +
-          path_ + "': " + (error ? error : ""));
+  if (error != nullptr) {
+    raise<DependencyException>(
+        "[SharedLibrary] Could not find the symbol '" + symbol + "' in the shared library '" +
+        path_ + "': " + error);
+  }
 
   if (from_folder_) {
     Dl_info info;
