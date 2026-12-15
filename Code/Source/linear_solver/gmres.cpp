@@ -100,7 +100,8 @@ Array3<double>& krylov_basis(fsi_linear_solver::FSILS_subLsType &ls,
 //
 void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
            fsi_linear_solver::FSILS_subLsType &ls, const int dof,
-           const Array<double> &Val, const Array<double> &R, Array<double> &X) {
+           const Array<double> &Val, const Array<double> &R, Array<double> &X,
+           const bool precondition_faces) {
 #define n_debug_gmres
 #ifdef debug_gmres
   DebugMsg dmsg(__func__,  lhs.commu.task);
@@ -149,13 +150,9 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
       u.set_slice(0, R - u_slice);
     }
 
-    for (auto& face : lhs.face) {
-      if (face.coupledFlag) {
-        auto u_slice = u.rslice(0);
-        auto unCondU = u.rslice(0);
-        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, u_slice);
-        break; 
-      }
+    if (precondition_faces) {
+      auto residual = u.rslice(0);
+      add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, residual, residual);
     }
 
     err[0] = norm::fsi_ls_normv(dof, mynNo, lhs.commu, u.rslice(0));
@@ -197,13 +194,8 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
 
       ls.itr = ls.itr + 1;
 
-      for (auto& face : lhs.face) {
-        if (face.coupledFlag) {
-          auto u_slice_1 = u.rslice(i+1);
-          auto unCondU = u.rslice(i+1);
-          add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, u_slice_1);
-          break;
-        }
+      if (precondition_faces) {
+        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, u_slice_1, u_slice_1);
       }
 
       orthogonalize_v(lhs, dof, nNo, mynNo, i, u, h);
@@ -442,8 +434,8 @@ void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
   // - 'flag' is always false, so this function never applies the approximate
   //   inverse of the operator of the coupled faces (BCOP_TYPE_PRE), and does
   //   not use face.nS, which compute_coupled_face_norms() computes below.
-  //   gmres() applies it, and so does cgrad::schur() unless the system is
-  //   RCS-scaled. gmres_s() declares the same variable and does not use it.
+  //   gmres() and cgrad::schur() apply it only with symmetric scaling.
+  //   gmres_s() declares the same variable and does not use it.
   // - compute_coupled_face_norms() is called with dof - 1 components. For an
   //   equation with dof == nsd, such as struct, this leaves out the last
   //   component of the face vectors, while add_bc_mul() applies all of them.

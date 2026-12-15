@@ -20,6 +20,7 @@
 #include "Array3.h"
 
 #include <Eigen/QR>
+#include <algorithm>
 #include <math.h>
 
 namespace ns_solver {
@@ -165,16 +166,18 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
   //
   depart(lhs, nsd, dof, nnz, Val, Gt, mK, mG, mD, mL);
 
-  // Computes lhs.face[].nS for each face.
-  //
-  add_bc_mul::compute_coupled_face_norms(lhs, nsd);
-
-  for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
-    auto& face = lhs.face[faIn];
+  // PRE uses l^T l in place of r^T l. With unequal RCS weights this can
+  // turn a nonzero momentum residual into zero.
+  const bool precondition_faces = symmetric_scaling && std::any_of(
+      lhs.face.begin(), lhs.face.end(), [](const auto& face) { return face.coupledFlag; });
+  if (precondition_faces) {
+    add_bc_mul::compute_coupled_face_norms(lhs, nsd);
     #ifdef debug_ns_solver
-    dmsg << "faIn: " << faIn << "  face.nS: " << face.nS;
+    for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
+      dmsg << "faIn: " << faIn << "  face.nS: " << lhs.face[faIn].nS;
+    }
     #endif
-   }
+  }
 
   #ifdef debug_ns_solver
   dmsg << "Loop i on ls.RI.mItr ... ";
@@ -200,7 +203,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     // Solve for U = inv(mK) * Rm
     //
     auto U_slice = U.rslice(i);
-    gmres::gmres(lhs, ls.GM, nsd, mK, Rm, U_slice);
+    gmres::gmres(lhs, ls.GM, nsd, mK, Rm, U_slice, precondition_faces);
 
     // P = D*U
     //
@@ -237,7 +240,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     //
     lhs.debug_active = true;
     auto U_i = U.rslice(i);
-    gmres::gmres(lhs, ls.GM, nsd, mK, MU.slice(iBB), U_i);
+    gmres::gmres(lhs, ls.GM, nsd, mK, MU.slice(iBB), U_i, precondition_faces);
     //U.set_slice(i, U_i);
 
     // MU2 = K*U
