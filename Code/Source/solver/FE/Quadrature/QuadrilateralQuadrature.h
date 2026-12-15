@@ -19,7 +19,7 @@ namespace svmp::FE::quadrature {
  */
 
 /**
- * @brief Compose two line rules on @f$[-1,1]^2@f$.
+ * @brief Tensor product of two line rules on @f$[-1,1]^2@f$.
  *
  * The y index varies fastest. Sample @f$i n_y + j@f$ has point
  * @f$(x_i,y_j,0)@f$ and weight @f$w_i^x w_j^y@f$. Both factors retain
