@@ -19,7 +19,7 @@ namespace svmp::FE::quadrature {
  */
 
 /**
- * @brief Compose three line rules on @f$[-1,1]^3@f$.
+ * @brief Tensor product of three line rules on @f$[-1,1]^3@f$.
  *
  * Each factor must be a nonempty Line rule on @f$[-1,1]@f$ with weights
  * summing to 2 within roundoff. The declared degree of each factor must
