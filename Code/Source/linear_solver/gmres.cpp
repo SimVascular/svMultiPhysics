@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-//-------------------------------------------------------------------------
-// Graduate [sic] minimum residual algorithm is implemented here for vector
-// and scaler problems.
-//-------------------------------------------------------------------------
-
 #include "gmres.h"
 
 #include "fsils_api.hpp"
@@ -94,10 +89,7 @@ Array3<double>& krylov_basis(fsi_linear_solver::FSILS_subLsType &ls,
 
 } // namespace
 
-/// @brief Solver the system Val * X = R.
-///
-/// Reproduces the Fortran 'GMRES' subroutine.
-//
+// Reproduces the Fortran GMRES subroutine.
 void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
            fsi_linear_solver::FSILS_subLsType &ls, const int dof,
            const Array<double> &Val, const Array<double> &R, Array<double> &X,
@@ -406,17 +398,7 @@ void gmres_s(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
   ls.dB  = 10.0 * log(ls.fNorm / ls.dB);
 }
 
-//---------
-// gmres_v
-//---------
-// Generalized minimum residual algorithm implemented vector problems.
-//
-// The Array3::rslice() method is used to create an Array object with 
-// data directly referenced to the Array3 data. This eliminates the overhead 
-// of copying data to and from an Array3 object.
-//
-// Reproduces the Fortran 'GMRESV' subroutine.
-//
+// Reproduces the Fortran GMRESV subroutine using rslice() to avoid basis copies.
 void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_subLsType& ls, const int dof,
     const Array<double>& Val, Array<double>& R)
 {

@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-// In this routine, the appropriate LS algorithm is called and
-// the solution is returned.
-
 #include "precond.h"
 
 #include "fsils_api.hpp"
@@ -133,15 +130,7 @@ void scale_zero_diagonal_pressure(const fsi_linear_solver::FSILS_lhsType& lhs, c
   }
 }
 
-//--------------
-// precond_diag 
-//--------------
-// Jacobi symmetic preconditioner, to precondition both LHS and RHS.
-//
-// Modifies: Val, R, W
-//
-// Reproduces Fortran 'PRECONDDIAG'.
-//
+// Reproduces the Fortran PRECONDDIAG subroutine.
 void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr, 
     const Vector<int>& diagPtr, const int dof, Array<double>& Val, Array<double>& R, Array<double>& W)
 {
@@ -276,9 +265,6 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
   scale_coupled_faces(lhs, dof, W, W);
 }
 
-/// @brief Scale the vectors of the coupled faces as the matrix is scaled,
-/// Wr*K*Wc: the unit pressure load by Wr and the flow rate derivative by Wc.
-//
 void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, const Array<double>& Wr, const Array<double>& Wc)
 {
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
@@ -302,13 +288,7 @@ void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, c
   }
 }
 
-//-------------
-// precond_rcs
-//-------------
-// Row and column preconditioner, to precondition both LHS and RHS.
-//
-// Reproduces Fortran 'PRECONDRCS'.
-//
+// Reproduces the Fortran PRECONDRCS subroutine.
 void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
     const Vector<int>& diagPtr, const int dof, Array<double>& Val, Array<double>& R, Array<double>& W1, Array<double>& W2)
 {
@@ -549,7 +529,7 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
     }
   } // while
 
-  // Multipling R with Wr: R = Wr*R
+  // Apply the accumulated row weights to the constrained right-hand side.
   R = W1 * R;
 
   if (has_coupled_face) {

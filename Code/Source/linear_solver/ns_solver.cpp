@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-// This routine is mainley intended for solving incompressible NS or
-// FSI equations with a form of AU=R, in which A = [K D;-G L] and
-// G = -D^t
-
 #include "ns_solver.h"
 
 #include "fsils_api.hpp"
@@ -52,12 +48,6 @@ void depart(fsi_linear_solver::FSILS_lhsType& lhs, const int nsd, const int dof,
   }
 }
 
-/// @brief This routine is mainley intended for solving incompressible NS or
-/// FSI equations with a form of AU=R, in which A = [K D;-G L] and
-/// G = -D^t
-///
-/// Ri (dof, lhs.nNo )
-//
 void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_lsType& ls, const int dof, const Array<double>& Val, Array<double>& Ri, const bool symmetric_scaling)
 {
   using namespace consts;
@@ -200,7 +190,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     dmsg << "ls.RI.fNorm: " << ls.RI.fNorm;
     #endif
 
-    // Solve for U = inv(mK) * Rm
+    // Solve the momentum system with the coupled Neumann terms.
     //
     auto U_slice = U.rslice(i);
     gmres::gmres(lhs, ls.GM, nsd, mK, Rm, U_slice, precondition_faces);
@@ -215,7 +205,7 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     //
     P.set_col(i, Rc - P_col);
 
-    // P = [L + G^t*G]^-1*P
+    // Use -G^T in place of the divergence block for Schur CG.
     //
     P_col = P.rcol(i);
     cgrad::schur(lhs, ls.CG, nsd, Gt, mG, mL, P_col, symmetric_scaling);

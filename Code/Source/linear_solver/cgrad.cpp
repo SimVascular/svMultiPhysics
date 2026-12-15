@@ -15,11 +15,7 @@
 
 namespace cgrad {
 
-/// @brief Conjugate-gradient algorithm for scaler, vector and Schur
-/// complement cases.
-///
-/// Reproduces 'SUBROUTINE CGRAD_SCHUR(lhs, ls, dof, D, G, L, R)'
-//
+// Reproduces the Fortran CGRAD_SCHUR subroutine.
 void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<double>& D, 
     const Array<double>& G, const Vector<double>& L, Vector<double>& R, const bool symmetric_scaling)
 {
@@ -83,7 +79,7 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
       }
     }
 
-    // DGP = K * GP
+    // DGP = D * GP
     spar_mul::fsils_spar_mul_vs(lhs, lhs.rowPtr, lhs.colPtr, dof, D, GP, DGP);
 
     // SP = SP - DGP

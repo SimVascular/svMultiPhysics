@@ -18,7 +18,6 @@
 
 namespace bicgs {
 
-/// @brief Biconjugate-gradient algorithm, available for scaler and vectors.
 void bicgsv (fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_subLsType& ls, const int dof, 
     const Array<double>& K, Array<double>& R)
 {

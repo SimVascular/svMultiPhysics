@@ -11,15 +11,7 @@
 
 namespace fsi_linear_solver {
 
-/// @brief In this routine, the appropriate LS algorithm is called and
-/// the solution is returned.
-/// Modifies: Val, Ri
-///
-/// Ri(dof,lhs.nNo): Residual
-/// Val(dof*dof,lhs.nnz): LHS
-///
-/// Reproduces 'SUBROUTINE FSILS_SOLVE (lhs, ls, dof, Ri, Val, prec, incL, res)'.
-//
+// Reproduces the Fortran FSILS_SOLVE subroutine.
 void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<double>& Ri, Array<double>& Val, 
     const consts::PreconditionerType prec, const Vector<int>& incL, const Vector<double>& res)
 {
