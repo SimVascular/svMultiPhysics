@@ -60,7 +60,13 @@ runs:
         source "$GITHUB_WORKSPACE/.github/actions/ci-helpers.sh"
         zero_commit=$(ci_resolve_svzerodsolver "$GITHUB_WORKSPACE/release.json")
         ci_build_svzerodsolver "$(sysctl -n hw.physicalcpu)" "$zero_commit"
-        
+
+    - name: Build svOneDSolver
+      shell: bash
+      run: |
+        source "$GITHUB_WORKSPACE/.github/actions/ci-helpers.sh"
+        ci_build_svonedsolver "$(sysctl -n hw.physicalcpu)" "$GITHUB_WORKSPACE/release.json"
+
     - name: Build svMultiPhysics
       shell: bash
       run: |

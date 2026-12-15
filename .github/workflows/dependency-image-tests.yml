@@ -97,6 +97,15 @@ jobs:
           ci_build_svzerodsolver "$(nproc)" "$SVZEROD_COMMIT"
           echo "svZeroDSolver source: $(git -C svZeroDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build svOneDSolver
+        shell: bash
+        run: |
+          source /conda/etc/profile.d/conda.sh
+          conda activate svmultiphysics
+          source "$GITHUB_WORKSPACE/.github/actions/ci-helpers.sh"
+          ci_build_svonedsolver "$(nproc)" "$GITHUB_WORKSPACE/release.json"
+          echo "svOneDSolver source: $(git -C svOneDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build svMultiPhysics
         shell: bash
         env:
@@ -152,4 +161,5 @@ jobs:
           printf -- '- svMultiPhysics commit: `%s`\n' '${{ inputs.source_commit }}' >> "$GITHUB_STEP_SUMMARY"
           printf -- '- svZeroDSolver tag: `%s`\n' "$SVZEROD_TAG" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- svZeroDSolver commit: `%s`\n' "$SVZEROD_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- svOneDSolver commit: `%s`\n' "$(git -C svOneDSolver rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           printf -- '- Build type: `%s`\n' "$BUILD_TYPE" >> "$GITHUB_STEP_SUMMARY"

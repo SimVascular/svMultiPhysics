@@ -193,12 +193,13 @@ jobs:
           test "${actual}" = "${expected}"
           printf '%s\n' "${actual}"
 
-      - name: Build pinned svZeroDSolver and run integration tests
+      - name: Build pinned svZeroDSolver and svOneDSolver and run integration tests
         shell: bash
         run: |
           source "${GITHUB_WORKSPACE}/.github/actions/ci-helpers.sh"
           zero_commit=$(ci_resolve_svzerodsolver "${GITHUB_WORKSPACE}/release.json")
           ci_build_svzerodsolver "$(nproc)" "${zero_commit}"
+          ci_build_svonedsolver "$(nproc)" "${GITHUB_WORKSPACE}/release.json"
           export SVMP_SOLVER_EXECUTABLE="${GITHUB_WORKSPACE}/build/svMultiPhysics-build/bin/svmultiphysics"
           ci_run_integration_tests 2 1
 
