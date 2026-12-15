@@ -38,9 +38,10 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
 ///
 /// @param[in,out] lhs Stores the scaled vectors on each coupled face.
 /// @param[in] dof Unknowns per node in the system.
-/// @param[in] Wr Row weights for the unit pressure load.
-/// @param[in] Wc Column weights for the flow rate derivative, including cap nodes.
-void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, const Array<double>& Wr, const Array<double>& Wc);
+/// @param[in] row_scaling Weights for the unit pressure load.
+/// @param[in] column_scaling Weights for the flow rate derivative, including cap nodes.
+void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof,
+    const Array<double>& row_scaling, const Array<double>& column_scaling);
 
 void pre_mul(const Array<int>& rowPtr, const int nNo, const int nnz, const int dof, Array<double>& Val, const Array<double>& W);
 

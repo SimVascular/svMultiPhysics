@@ -265,7 +265,8 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
   scale_coupled_faces(lhs, dof, W, W);
 }
 
-void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, const Array<double>& Wr, const Array<double>& Wc)
+void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof,
+    const Array<double>& row_scaling, const Array<double>& column_scaling)
 {
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
     auto& face = lhs.face[faIn];
@@ -274,14 +275,14 @@ void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof, c
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * Wr(i,Ac);
+          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * row_scaling(i,Ac);
         }
       }
 
       for (int a = 0; a < face.flowrate_derivative.ncols(); a++) {
         int Ac = face.flowrate_derivative_node_indices(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * Wc(i,Ac);
+          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * column_scaling(i,Ac);
         }
       }
     }
