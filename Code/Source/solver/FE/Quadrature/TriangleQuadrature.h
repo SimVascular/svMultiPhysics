@@ -29,7 +29,7 @@ namespace svmp::FE::quadrature {
 
 /**
  * @brief Return the degree-one centroid rule: point @f$(1/3,1/3,0)@f$, weight @f$1/2@f$.
- * @return Owning CellFamily::Triangle rule for constant or linear integration.
+ * @return Triangle rule for constant or linear integration.
  */
 [[nodiscard]] QuadratureRule make_triangle_centroid_rule();
 
@@ -65,7 +65,7 @@ namespace svmp::FE::quadrature {
  *        @f$e_u\geq p+1@f$.
  * @param v_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted
  *        @f$e_v\geq p@f$.
- * @return Owning Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and
+ * @return Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and
  *         @f$n_u n_v@f$ samples.
  * @throws InvalidArgumentException If the request or factors violate these
  *         contracts, or @f$n_u n_v@f$ exceeds 16384; checked before product
@@ -85,7 +85,7 @@ namespace svmp::FE::quadrature {
  *        inclusive (see max_triangle_exactness()).
  * @param line_rule Canonical Line rule with @f$1\leq n\leq128@f$ points and
  *        trusted exactness @f$e\geq p+1@f$.
- * @return Owning Triangle rule with exactness @f$e-1@f$ and @f$n^2@f$ samples.
+ * @return Triangle rule with exactness @f$e-1@f$ and @f$n^2@f$ samples.
  */
 [[nodiscard]] QuadratureRule make_triangle_rule(int requested_exactness, const QuadratureRule& line_rule);
 
