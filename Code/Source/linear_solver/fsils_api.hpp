@@ -105,7 +105,6 @@ void fsils_ls_create(FSILS_lsType& ls, LinearSolverType LS_type, double relTol =
   std::array<double,2> relTolIn = {}, std::array<double,2> absTolIn = {}, std::array<int,2> maxItrIn = {});
 
 /// @brief Solve the constrained system with the selected FSILS solver.
-/// CG does not support coupled Neumann faces.
 ///
 /// @param[in,out] lhs Distributed system, face selection and scaled coupling vectors.
 /// @param[in,out] ls Solver settings, workspace and convergence statistics.
@@ -116,6 +115,7 @@ void fsils_ls_create(FSILS_lsType& ls, LinearSolverType LS_type, double relTol =
 /// @param[in] prec Diagonal or row and column scaling.
 /// @param[in] incL Per-face inclusion flags. An empty vector includes all faces.
 /// @param[in] res Per-face coefficients. A nonzero value couples an included Neumann face.
+/// @throws svmp::CoreException If CG is selected with a coupled Neumann face.
 void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<double>& Ri, Array<double>& Val,
     const consts::PreconditionerType prec, const Vector<int>& incL, const Vector<double>& res);
 

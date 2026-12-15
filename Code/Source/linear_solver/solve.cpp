@@ -3,6 +3,7 @@
 
 #include "lhs.h"
 #include "CmMod.h"
+#include "Core/Exception.h"
 #include "bicgs.h"
 #include "cgrad.h"
 #include "gmres.h"
@@ -70,9 +71,11 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
       }
       bool flag = (face.bGrp == BcType::BC_TYPE_Neu);
       if (flag && res(faIn) != 0.0) {
-        if (ls.LS_type == LinearSolverType::LS_TYPE_CG) {
-          throw std::runtime_error("[fsils_solve] CG does not support coupled Neumann faces, whose operator is not symmetric. Use GMRES or BICG.");
-        }
+        svmp::throw_if<svmp::CoreException>(
+            ls.LS_type == LinearSolverType::LS_TYPE_CG,
+            "CG does not support coupled Neumann faces because their operator "
+            "can be nonsymmetric. Use GMRES or BICG.",
+            svmp::StatusCode::UnsupportedOperation);
         face.res = res(faIn);
         face.coupledFlag = true;
       }
