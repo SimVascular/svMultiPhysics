@@ -26,13 +26,13 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& cep_mod = simulation->get_cep_mod();
   lEq.phys = consts::EquationType::phys_CEP;
 
-  propL[0][0] = PhysicalProperyType::fluid_density;
-  propL[1][0] = PhysicalProperyType::backflow_stab;
-  propL[2][0] = PhysicalProperyType::f_x;
-  propL[3][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::fluid_density;
+  propL[1][0] = PhysicalPropertyType::backflow_stab;
+  propL[2][0] = PhysicalPropertyType::f_x;
+  propL[3][0] = PhysicalPropertyType::f_y;
 
   if (simulation->com_mod.nsd == 3) {
-    propL[4][0] = PhysicalProperyType::f_z;
+    propL[4][0] = PhysicalPropertyType::f_z;
   }
 
   cep_mod.cepEq = true;
@@ -40,7 +40,7 @@ SetEquationPropertiesMapType set_equation_props = {
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {1, 1, 0, 0};
-  outPuts[0] = OutputNameType::out_voltage;
+  outPuts[0] = OutputNameType::voltage;
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
@@ -58,7 +58,7 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_CMM;
 
-  bool pstEq = eq_params->prestress.defined() && eq_params->prestress.value(); 
+  bool compute_prestress = eq_params->prestress.defined() && eq_params->prestress.value(); 
 
   com_mod.cmmBdry.resize(com_mod.gtnNo);
   if (eq_params->initialize.defined()) {
@@ -74,9 +74,9 @@ SetEquationPropertiesMapType set_equation_props = {
     std::transform(init_str.begin(), init_str.end(), init_str.begin(), ::tolower);
 
     if (std::set<std::string>{"inflate", "inf"}.count(init_str) != 0) {
-      com_mod.pstEq = false;
+      com_mod.compute_prestress = false;
     } else if (std::set<std::string>{"prestress", "prest"}.count(init_str) != 0) {
-      com_mod.pstEq = true;
+      com_mod.compute_prestress = true;
     } else {
       throw std::runtime_error("Unknown CMM initialize type '" + init_str + "'.");
     }
@@ -110,58 +110,58 @@ SetEquationPropertiesMapType set_equation_props = {
   }
 
   if (!com_mod.cmmInit) {
-    propL[0][0] = PhysicalProperyType::fluid_density;
-    propL[1][0] = PhysicalProperyType::backflow_stab;
-    propL[2][0] = PhysicalProperyType::solid_density;
-    propL[3][0] = PhysicalProperyType::poisson_ratio;
-    propL[4][0] = PhysicalProperyType::damping;
+    propL[0][0] = PhysicalPropertyType::fluid_density;
+    propL[1][0] = PhysicalPropertyType::backflow_stab;
+    propL[2][0] = PhysicalPropertyType::solid_density;
+    propL[3][0] = PhysicalPropertyType::poisson_ratio;
+    propL[4][0] = PhysicalPropertyType::damping;
 
     if (!com_mod.cmmVarWall) {
-      propL[5][0] = PhysicalProperyType::shell_thickness;
-      propL[6][0] = PhysicalProperyType::elasticity_modulus;
+      propL[5][0] = PhysicalPropertyType::shell_thickness;
+      propL[6][0] = PhysicalPropertyType::elasticity_modulus;
     }
 
-    propL[7][0] = PhysicalProperyType::f_x;
-    propL[8][0] = PhysicalProperyType::f_y;
+    propL[7][0] = PhysicalPropertyType::f_x;
+    propL[8][0] = PhysicalPropertyType::f_y;
     if (simulation->com_mod.nsd == 3) {
-      propL[9][0] = PhysicalProperyType::f_z;
+      propL[9][0] = PhysicalPropertyType::f_z;
     }
 
     nDOP = {12, 4, 3, 0};
     outPuts = {
-       OutputNameType::out_velocity,
-       OutputNameType::out_pressure,
-       OutputNameType::out_WSS,
-       OutputNameType::out_displacement,
-       OutputNameType::out_energyFlux,
-       OutputNameType::out_traction,
-       OutputNameType::out_vorticity,
-       OutputNameType::out_vortex,
-       OutputNameType::out_strainInv,
-       OutputNameType::out_viscosity,
-       OutputNameType::out_divergence,
-       OutputNameType::out_acceleration
+       OutputNameType::velocity,
+       OutputNameType::pressure,
+       OutputNameType::WSS,
+       OutputNameType::displacement,
+       OutputNameType::energyFlux,
+       OutputNameType::traction,
+       OutputNameType::vorticity,
+       OutputNameType::vortex,
+       OutputNameType::strainInv,
+       OutputNameType::viscosity,
+       OutputNameType::divergence,
+       OutputNameType::acceleration
      };
 
   } else {
-    propL[0][0] = PhysicalProperyType::poisson_ratio;
+    propL[0][0] = PhysicalPropertyType::poisson_ratio;
     if (!com_mod.cmmVarWall) {
-      propL[1][0] = PhysicalProperyType::shell_thickness;
-      propL[2][0] = PhysicalProperyType::elasticity_modulus;
+      propL[1][0] = PhysicalPropertyType::shell_thickness;
+      propL[2][0] = PhysicalPropertyType::elasticity_modulus;
     }
 
-    propL[7][0] = PhysicalProperyType::f_x;
-    propL[8][0] = PhysicalProperyType::f_y;
+    propL[7][0] = PhysicalPropertyType::f_x;
+    propL[8][0] = PhysicalPropertyType::f_y;
     if (simulation->com_mod.nsd == 3) {
-      propL[9][0] = PhysicalProperyType::f_z;
+      propL[9][0] = PhysicalPropertyType::f_z;
     }
 
-    if (pstEq) {
+    if (compute_prestress) {
       nDOP = {2, 2, 0, 0};
-      outPuts = { OutputNameType::out_displacement, OutputNameType::out_stress };
+      outPuts = { OutputNameType::displacement, OutputNameType::stress };
     } else { 
       nDOP = {1, 1, 0, 0};
-      outPuts[0] = OutputNameType::out_displacement;
+      outPuts[0] = OutputNameType::displacement;
     }
   }
 
@@ -169,7 +169,7 @@ SetEquationPropertiesMapType set_equation_props = {
 
   if (com_mod.cmmInit) {
     for (auto& domain : lEq.dmn) {
-      domain.prop[PhysicalProperyType::solid_density] = 0.0;
+      domain.prop[PhysicalPropertyType::solid_density] = 0.0;
     }
   }
 
@@ -189,14 +189,14 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_fluid;
 
-  propL[0][0] = PhysicalProperyType::fluid_density;
-  propL[1][0] = PhysicalProperyType::backflow_stab;
-  propL[2][0] = PhysicalProperyType::inverse_darcy_permeability;
-  propL[3][0] = PhysicalProperyType::f_x;
-  propL[4][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::fluid_density;
+  propL[1][0] = PhysicalPropertyType::backflow_stab;
+  propL[2][0] = PhysicalPropertyType::brinkman_inverse_permeability;
+  propL[3][0] = PhysicalPropertyType::f_x;
+  propL[4][0] = PhysicalPropertyType::f_y;
 
   if (simulation->com_mod.nsd == 3) {
-    propL[5][0] = PhysicalProperyType::f_z;
+    propL[5][0] = PhysicalPropertyType::f_z;
   }
 
   // Set fluid domain properties.
@@ -205,17 +205,17 @@ SetEquationPropertiesMapType set_equation_props = {
   nDOP = {11, 2, 3, 0};
 
   outPuts = { 
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_WSS,
-    OutputNameType::out_traction,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_vortex,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_energyFlux,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_divergence,
-    OutputNameType::out_acceleration
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::WSS,
+    OutputNameType::traction,
+    OutputNameType::vorticity,
+    OutputNameType::vortex,
+    OutputNameType::strainInv,
+    OutputNameType::energyFlux,
+    OutputNameType::viscosity,
+    OutputNameType::divergence,
+    OutputNameType::acceleration
   };
 
   // Set solver parameters.
@@ -234,15 +234,15 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_heatF;
 
-  propL[0][0] = PhysicalProperyType::conductivity;
-  propL[1][0] = PhysicalProperyType::source_term;
+  propL[0][0] = PhysicalPropertyType::conductivity;
+  propL[1][0] = PhysicalPropertyType::source_term;
 
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {3,1,1,0};
-  outPuts = {OutputNameType::out_temperature,
-             OutputNameType::out_heatFlux,
-             OutputNameType::out_velocity};
+  outPuts = {OutputNameType::temperature,
+             OutputNameType::heatFlux,
+             OutputNameType::velocity};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_GMRES, lEq);
@@ -260,19 +260,49 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_heatS;
   
-  propL[0][0] = PhysicalProperyType::conductivity;
-  propL[1][0] = PhysicalProperyType::source_term;
-  propL[2][0] = PhysicalProperyType::solid_density;
+  propL[0][0] = PhysicalPropertyType::conductivity;
+  propL[1][0] = PhysicalPropertyType::source_term;
+  propL[2][0] = PhysicalPropertyType::solid_density;
   
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {2,1,1,0};
-  outPuts = {OutputNameType::out_temperature, OutputNameType::out_heatFlux};
+  outPuts = {OutputNameType::temperature, OutputNameType::heatFlux};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
 
 } },
+
+//---------------------------//
+//        phys_darcy         //
+//---------------------------//
+{consts::EquationType::phys_darcy, [](Simulation* simulation, EquationParameters* eq_params, eqType& lEq, EquationProps& propL,
+                                      EquationOutputs& outPuts, EquationNdop& nDOP) -> void
+{
+    using namespace consts;
+    auto& com_mod = simulation->get_com_mod();
+    lEq.phys = consts::EquationType::phys_darcy;
+
+    propL[0][0] = PhysicalPropertyType::darcy_permeability;
+    propL[1][0] = PhysicalPropertyType::source_term;
+    propL[2][0] = PhysicalPropertyType::fluid_density;
+    propL[3][0] = PhysicalPropertyType::darcy_compressibility;
+    propL[4][0] = PhysicalPropertyType::darcy_fluid_viscosity;
+
+    read_domain(simulation, eq_params, lEq, propL);
+
+    for (const auto& domain : lEq.dmn) {
+      darcy::validate_material_properties(domain);
+    }
+
+    nDOP = {2,1,1,0};
+    outPuts = {OutputNameType::darcyPressure, OutputNameType::darcyFlux};
+
+    // Set solver parameters.
+    read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
+} },
+
 
 //---------------------------//
 //         phys_FSI          //
@@ -291,48 +321,48 @@ SetEquationPropertiesMapType set_equation_props = {
   
   // Set fluid properties.
   int n = 0;
-  propL[0][n] = PhysicalProperyType::fluid_density;
-  propL[1][n] = PhysicalProperyType::backflow_stab;
-  propL[2][n] = PhysicalProperyType::f_x;
-  propL[3][n] = PhysicalProperyType::f_y;
+  propL[0][n] = PhysicalPropertyType::fluid_density;
+  propL[1][n] = PhysicalPropertyType::backflow_stab;
+  propL[2][n] = PhysicalPropertyType::f_x;
+  propL[3][n] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[4][n] = PhysicalProperyType::f_z;
+    propL[4][n] = PhysicalPropertyType::f_z;
   }
 
   // Set struct properties.
   n += 1;
-  propL[0][n] = PhysicalProperyType::solid_density;
-  propL[1][n] = PhysicalProperyType::elasticity_modulus;
-  propL[2][n] = PhysicalProperyType::poisson_ratio;
-  propL[3][n] = PhysicalProperyType::damping;
-  propL[4][n] = PhysicalProperyType::f_x;
-  propL[5][n] = PhysicalProperyType::f_y;
+  propL[0][n] = PhysicalPropertyType::solid_density;
+  propL[1][n] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][n] = PhysicalPropertyType::poisson_ratio;
+  propL[3][n] = PhysicalPropertyType::damping;
+  propL[4][n] = PhysicalPropertyType::f_x;
+  propL[5][n] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[6][n] = PhysicalProperyType::f_z;
+    propL[6][n] = PhysicalPropertyType::f_z;
   }
 
   // Set ustruct properties.
   n += 1;
-  propL[0][n] = PhysicalProperyType::solid_density;
-  propL[1][n] = PhysicalProperyType::elasticity_modulus;
-  propL[2][n] = PhysicalProperyType::poisson_ratio;
-  propL[3][n] = PhysicalProperyType::ctau_M;
-  propL[4][n] = PhysicalProperyType::ctau_C;
-  propL[5][n] = PhysicalProperyType::f_x;
-  propL[6][n] = PhysicalProperyType::f_y;
+  propL[0][n] = PhysicalPropertyType::solid_density;
+  propL[1][n] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][n] = PhysicalPropertyType::poisson_ratio;
+  propL[3][n] = PhysicalPropertyType::ctau_M;
+  propL[4][n] = PhysicalPropertyType::ctau_C;
+  propL[5][n] = PhysicalPropertyType::f_x;
+  propL[6][n] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[7][n] = PhysicalProperyType::f_z;
+    propL[7][n] = PhysicalPropertyType::f_z;
   }
 
   // Set lElas properties.
   n += 1;
-  propL[0][n] = PhysicalProperyType::solid_density;
-  propL[1][n] = PhysicalProperyType::elasticity_modulus;
-  propL[2][n] = PhysicalProperyType::poisson_ratio;
-  propL[3][n] = PhysicalProperyType::f_x;
-  propL[4][n] = PhysicalProperyType::f_y;
+  propL[0][n] = PhysicalPropertyType::solid_density;
+  propL[1][n] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][n] = PhysicalPropertyType::poisson_ratio;
+  propL[3][n] = PhysicalPropertyType::f_x;
+  propL[4][n] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[5][n] = PhysicalProperyType::f_z;
+    propL[5][n] = PhysicalPropertyType::f_z;
   }
 
   // Set lEq properties.
@@ -340,30 +370,30 @@ SetEquationPropertiesMapType set_equation_props = {
 
   nDOP = {22, 4, 2, 0};
   outPuts = {
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_displacement,
-    OutputNameType::out_mises,
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::displacement,
+    OutputNameType::mises,
 
-    OutputNameType::out_WSS,
-    OutputNameType::out_traction,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_vortex,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_energyFlux,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_absVelocity,
-    OutputNameType::out_stress,
-    OutputNameType::out_cauchy,
-    OutputNameType::out_strain,
-    OutputNameType::out_jacobian,
-    OutputNameType::out_defGrad,
-    OutputNameType::out_integ,
-    OutputNameType::out_fibDir,
-    OutputNameType::out_fibAlign,
+    OutputNameType::WSS,
+    OutputNameType::traction,
+    OutputNameType::vorticity,
+    OutputNameType::vortex,
+    OutputNameType::strainInv,
+    OutputNameType::energyFlux,
+    OutputNameType::viscosity,
+    OutputNameType::absVelocity,
+    OutputNameType::stress,
+    OutputNameType::cauchy,
+    OutputNameType::strain,
+    OutputNameType::jacobian,
+    OutputNameType::defGrad,
+    OutputNameType::integ,
+    OutputNameType::fibDir,
+    OutputNameType::fibAlign,
 
-    OutputNameType::out_divergence,
-    OutputNameType::out_acceleration
+    OutputNameType::divergence,
+    OutputNameType::acceleration
   };
 
   // Set solver parameters.
@@ -386,26 +416,26 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_lElas;
   
-  propL[0][0] = PhysicalProperyType::solid_density;
-  propL[1][0] = PhysicalProperyType::elasticity_modulus;
-  propL[2][0] = PhysicalProperyType::poisson_ratio;
-  propL[3][0] = PhysicalProperyType::f_x;
-  propL[4][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::solid_density;
+  propL[1][0] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][0] = PhysicalPropertyType::poisson_ratio;
+  propL[3][0] = PhysicalPropertyType::f_x;
+  propL[4][0] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[5][0] = PhysicalProperyType::f_z;
+    propL[5][0] = PhysicalPropertyType::f_z;
   }
 
   read_domain(simulation, eq_params, lEq, propL);
 
   if (eq_params->prestress.defined() && eq_params->prestress.value()) { 
     nDOP = {3,2,0,0};
-    outPuts = {OutputNameType::out_displacement, OutputNameType::out_stress, OutputNameType::out_strain};
+    outPuts = {OutputNameType::displacement, OutputNameType::stress, OutputNameType::strain};
   } else {
     nDOP = {8,2,0,0};
     outPuts = {
-      OutputNameType::out_displacement, OutputNameType::out_mises, OutputNameType::out_stress,
-      OutputNameType::out_strain, OutputNameType::out_velocity, OutputNameType::out_acceleration,
-      OutputNameType::out_integ, OutputNameType::out_jacobian 
+      OutputNameType::displacement, OutputNameType::mises, OutputNameType::stress,
+      OutputNameType::strain, OutputNameType::velocity, OutputNameType::acceleration,
+      OutputNameType::integ, OutputNameType::jacobian 
     };
   }
 
@@ -425,24 +455,24 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_mesh;
 
-  propL[0][0] = PhysicalProperyType::solid_density;
-  propL[1][0] = PhysicalProperyType::elasticity_modulus;
-  propL[2][0] = PhysicalProperyType::poisson_ratio;
-  propL[3][0] = PhysicalProperyType::f_x;
-  propL[4][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::solid_density;
+  propL[1][0] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][0] = PhysicalPropertyType::poisson_ratio;
+  propL[3][0] = PhysicalPropertyType::f_x;
+  propL[4][0] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[5][0] = PhysicalProperyType::f_z;
+    propL[5][0] = PhysicalPropertyType::f_z;
   }
 
   read_domain(simulation, eq_params, lEq, propL);
 
   for (auto& domain : lEq.dmn) {
-      domain.prop[PhysicalProperyType::solid_density] = 0.0;
-      domain.prop[PhysicalProperyType::elasticity_modulus] = 1.0;
+      domain.prop[PhysicalPropertyType::solid_density] = 0.0;
+      domain.prop[PhysicalPropertyType::elasticity_modulus] = 1.0;
   }
 
   nDOP = {3, 1, 0, 0};
-  outPuts = {OutputNameType::out_displacement, OutputNameType::out_velocity, OutputNameType::out_acceleration };
+  outPuts = {OutputNameType::displacement, OutputNameType::velocity, OutputNameType::acceleration };
 
   lEq.ls.relTol = 0.2;
 
@@ -463,28 +493,28 @@ SetEquationPropertiesMapType set_equation_props = {
   lEq.phys = consts::EquationType::phys_shell;
   com_mod.shlEq = true;
   
-  propL[0][0] = PhysicalProperyType::solid_density;
-  propL[1][0] = PhysicalProperyType::damping;
-  propL[2][0] = PhysicalProperyType::elasticity_modulus;
-  propL[3][0] = PhysicalProperyType::poisson_ratio;
-  propL[4][0] = PhysicalProperyType::shell_thickness;
-  propL[5][0] = PhysicalProperyType::f_x;
-  propL[6][0] = PhysicalProperyType::f_y;
-  propL[7][0] = PhysicalProperyType::f_z;
+  propL[0][0] = PhysicalPropertyType::solid_density;
+  propL[1][0] = PhysicalPropertyType::damping;
+  propL[2][0] = PhysicalPropertyType::elasticity_modulus;
+  propL[3][0] = PhysicalPropertyType::poisson_ratio;
+  propL[4][0] = PhysicalPropertyType::shell_thickness;
+  propL[5][0] = PhysicalPropertyType::f_x;
+  propL[6][0] = PhysicalPropertyType::f_y;
+  propL[7][0] = PhysicalPropertyType::f_z;
   
   read_domain(simulation, eq_params, lEq, propL);
   
   nDOP = {9,1,0,0};
   outPuts = {
-    OutputNameType::out_displacement, 
-    OutputNameType::out_stress, 
-    OutputNameType::out_strain, 
-    OutputNameType::out_jacobian, 
-    OutputNameType::out_defGrad, 
-    OutputNameType::out_velocity, 
-    OutputNameType::out_integ,
-    OutputNameType::out_CGstrain,
-    OutputNameType::out_CGInv1
+    OutputNameType::displacement, 
+    OutputNameType::stress, 
+    OutputNameType::strain, 
+    OutputNameType::jacobian, 
+    OutputNameType::defGrad, 
+    OutputNameType::velocity, 
+    OutputNameType::integ,
+    OutputNameType::CGstrain,
+    OutputNameType::CGInv1
   };
 
   // Set solver parameters.
@@ -503,24 +533,24 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_stokes;
 
-  propL[0][0] = PhysicalProperyType::ctau_M;
-  propL[1][0] = PhysicalProperyType::f_x;
-  propL[2][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::ctau_M;
+  propL[1][0] = PhysicalPropertyType::f_x;
+  propL[2][0] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[3][0] = PhysicalProperyType::f_z;
+    propL[3][0] = PhysicalPropertyType::f_z;
   }
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {8, 2, 3, 0};
   outPuts = {
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_WSS,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_traction,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_divergence
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::WSS,
+    OutputNameType::vorticity,
+    OutputNameType::traction,
+    OutputNameType::strainInv,
+    OutputNameType::viscosity,
+    OutputNameType::divergence
   };
 
   // Set solver parameters.
@@ -539,30 +569,40 @@ SetEquationPropertiesMapType set_equation_props = {
   auto& com_mod = simulation->get_com_mod();
   lEq.phys = consts::EquationType::phys_struct;
 
-  propL[0][0] = PhysicalProperyType::solid_density;
-  propL[1][0] = PhysicalProperyType::damping;
-  propL[2][0] = PhysicalProperyType::elasticity_modulus;
-  propL[3][0] = PhysicalProperyType::poisson_ratio;
-  propL[4][0] = PhysicalProperyType::f_x;
-  propL[5][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::solid_density;
+  propL[1][0] = PhysicalPropertyType::damping;
+  propL[2][0] = PhysicalPropertyType::elasticity_modulus;
+  propL[3][0] = PhysicalPropertyType::poisson_ratio;
+  propL[4][0] = PhysicalPropertyType::f_x;
+  propL[5][0] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[6][0] = PhysicalProperyType::f_z;
+    propL[6][0] = PhysicalPropertyType::f_z;
   }
 
   read_domain(simulation, eq_params, lEq, propL);
 
   if (eq_params->prestress.defined() && eq_params->prestress.value()) { 
     nDOP = {4,2,0,0};
-    outPuts = {OutputNameType::out_displacement, OutputNameType::out_stress, OutputNameType::out_cauchy, OutputNameType::out_strain};
-    //simulation->com_mod.pstEq = true;
+    outPuts = {OutputNameType::displacement, OutputNameType::stress, OutputNameType::cauchy, OutputNameType::strain};
   } else {
-    nDOP = {12,2,0,0};
-    outPuts = { 
-      OutputNameType::out_displacement, OutputNameType::out_mises, OutputNameType::out_stress,
-      OutputNameType::out_cauchy, OutputNameType::out_strain, OutputNameType::out_jacobian,
-      OutputNameType::out_defGrad, OutputNameType::out_integ, OutputNameType::out_fibDir,
-      OutputNameType::out_fibAlign, OutputNameType::out_velocity, OutputNameType::out_acceleration
-    };
+    nDOP = {17, 2, 0, 0};
+    outPuts = {OutputNameType::displacement,
+               OutputNameType::mises,
+               OutputNameType::stress,
+               OutputNameType::cauchy,
+               OutputNameType::strain,
+               OutputNameType::jacobian,
+               OutputNameType::defGrad,
+               OutputNameType::integ,
+               OutputNameType::fibDir,
+               OutputNameType::fibAlign,
+               OutputNameType::velocity,
+               OutputNameType::acceleration,
+               OutputNameType::fibStretch,
+               OutputNameType::fibStretchRate,
+               OutputNameType::activeTensionFibers,
+               OutputNameType::activeTensionSheets,
+               OutputNameType::activeTensionNormal};
   }
 
   // Set solver parameters.
@@ -583,36 +623,39 @@ SetEquationPropertiesMapType set_equation_props = {
   lEq.phys = consts::EquationType::phys_ustruct;
   com_mod.sstEq = true;
   
-  propL[0][0] = PhysicalProperyType::solid_density;
-  propL[1][0] = PhysicalProperyType::elasticity_modulus;
-  propL[2][0] = PhysicalProperyType::poisson_ratio;
-  propL[3][0] = PhysicalProperyType::ctau_M;
-  propL[4][0] = PhysicalProperyType::ctau_C;
-  propL[5][0] = PhysicalProperyType::f_x;
-  propL[6][0] = PhysicalProperyType::f_y;
+  propL[0][0] = PhysicalPropertyType::solid_density;
+  propL[1][0] = PhysicalPropertyType::elasticity_modulus;
+  propL[2][0] = PhysicalPropertyType::poisson_ratio;
+  propL[3][0] = PhysicalPropertyType::ctau_M;
+  propL[4][0] = PhysicalPropertyType::ctau_C;
+  propL[5][0] = PhysicalPropertyType::f_x;
+  propL[6][0] = PhysicalPropertyType::f_y;
   if (simulation->com_mod.nsd == 3) {
-    propL[7][0] = PhysicalProperyType::f_z;
+    propL[7][0] = PhysicalPropertyType::f_z;
   }
 
   read_domain(simulation, eq_params, lEq, propL);
 
-  nDOP = {14, 2, 0, 0};
-  outPuts = {
-    OutputNameType::out_displacement,
-    OutputNameType::out_mises,
-    OutputNameType::out_stress,
-    OutputNameType::out_cauchy,
-    OutputNameType::out_strain,
-    OutputNameType::out_jacobian,
-    OutputNameType::out_defGrad,
-    OutputNameType::out_integ,
-    OutputNameType::out_fibDir,
-    OutputNameType::out_fibAlign,
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_acceleration,
-    OutputNameType::out_divergence
-  };
+  nDOP = {19, 2, 0, 0};
+  outPuts = {OutputNameType::displacement,
+             OutputNameType::mises,
+             OutputNameType::stress,
+             OutputNameType::cauchy,
+             OutputNameType::strain,
+             OutputNameType::jacobian,
+             OutputNameType::defGrad,
+             OutputNameType::integ,
+             OutputNameType::fibDir,
+             OutputNameType::fibAlign,
+             OutputNameType::velocity,
+             OutputNameType::pressure,
+             OutputNameType::acceleration,
+             OutputNameType::divergence,
+             OutputNameType::fibStretch,
+             OutputNameType::fibStretchRate,
+             OutputNameType::activeTensionFibers,
+             OutputNameType::activeTensionSheets,
+             OutputNameType::activeTensionNormal};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_GMRES, lEq);

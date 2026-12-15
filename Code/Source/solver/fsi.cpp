@@ -4,19 +4,24 @@
 #include "fsi.h"
 
 #include "all_fun.h"
+#include "prestrain.h"
 #include "consts.h"
-#include "fluid.h"
+#include "fluid/fluid.h"
 #include "fs.h"
 #include "lhsa.h"
+#include "mat_fun.h"
 #include "nn.h"
-#include "sv_struct.h"
-#include "ustruct.h"
+#include "solid/mat_models.h"
+#include "solid/sv_struct.h"
+#include "solid/ustruct.h"
 #include "utils.h"
 #include "ris.h"
+#include "uris.h"
 
 #include <array>
 #include <iomanip>
 #include <math.h>
+#include <optional>
 
 namespace fsi {
 
@@ -37,8 +42,7 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
   using namespace consts;
 
   int eNoN = lM.eNoN;
-  int nFn  = lM.nFn;
-  if (nFn == 0) nFn = 1;
+  const bool mesh_has_fibers = lM.fibers.has_fibers();
 
   bool  vmsStab = false;
   if (lM.nFs == 1) {
@@ -46,7 +50,6 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
   }
 
   // l = 3, if nsd==2 ; else 6;
-  auto& cem = cep_mod.cem;
   const int l = com_mod.nsymd;
   const int nsd  = com_mod.nsd;
   const int tDof = com_mod.tDof;
@@ -66,9 +69,10 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
 
   Vector<int> ptr(eNoN); 
   Array3<double> lK(dof*dof,eNoN,eNoN), lKd(dof*nsd,eNoN,eNoN);
-  Array<double> xl(nsd,eNoN), al(tDof,eNoN), yl(tDof,eNoN), dl(tDof,eNoN), bfl(nsd,eNoN), 
-      fN(nsd,nFn), pS0l(nsymd,eNoN), lR(dof,eNoN);
-  Vector<double> pSl(nsymd), ya_l(eNoN);
+  Array<double> xl(nsd,eNoN), al(tDof,eNoN), yl(tDof,eNoN), dl(tDof,eNoN), bfl(nsd,eNoN),
+      pS0l(nsymd,eNoN), lR(dof,eNoN);
+  Vector<double> pSl(nsymd);
+  ActiveStress::Evaluator active_stress_evaluator;
 
   std::array<fsType,2> fs_1;
   fs::get_thood_fs(com_mod, fs_1, lM, vmsStab, 1);
@@ -80,7 +84,6 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
   //
   double struct_3d_time = 0.0;
   double fluid_3d_time = 0.0;
-  double DDir = 0.0;
 
   for (int e = 0; e < lM.nEl; e++) {
     // setting globals
@@ -91,14 +94,17 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         (cPhys != Equation_struct) && (cPhys != Equation_ustruct)) {
       continue;
     }
+    const bool orthonormalize_fibers =
+      cPhys == Equation_struct || cPhys == Equation_ustruct
+      ? mat_models::requires_orthonormal_fiber_basis(
+          eq.dmn[cDmn].stM.isoType)
+      : false;
 
     // Update shape functions for NURBS
     //if (lM.eType == eType_NRB) CALL NRBNNX(lM, e)
 
     // Create local copies
-    fN  = 0.0;
     pS0l = 0.0;
-    ya_l = 0.0;
 
     for (int a = 0; a < eNoN; a++) {
       int Ac = lM.IEN(a,e);
@@ -114,21 +120,16 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         dl(i,a) = Dg(i,Ac);
       }
 
-      if (lM.fN.size() != 0) {
-        for (int iFn = 0; iFn < nFn; iFn++) {
-          for (int i = 0; i < nsd; i++) {
-            fN(i,iFn) = lM.fN(i+nsd*iFn,e);
-          }
-        }
-      }
-
       if (pS0.size() != 0) {
         pS0l.set_col(a, pS0.col(Ac));
       }
 
-      if (cem.cpld) {
-        ya_l(a) = cem.Ya(Ac);
-      }
+    }
+
+    if (eq.dmn[cDmn].active_stress != nullptr) {
+      active_stress_evaluator.update(*eq.dmn[cDmn].active_stress, ptr);
+    } else {
+      active_stress_evaluator.clear();
     }
 
     // For FSI, fluid domain should be in the current configuration
@@ -150,32 +151,39 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
     Array<double> xwl(nsd,fs_1[0].eNoN);
     Array<double> Nwx(nsd,fs_1[0].eNoN);
     Array<double> Nwxx(l,fs_1[0].eNoN);
-    Array<double> xql(nsd,fs_1[1].eNoN);
     Array<double> Nqx(nsd,fs_1[1].eNoN);
 
-    xwl = xl;
+    const bool prestrained = lM.prestrain.has_prestrain() && cPhys == Equation_struct;
 
-    for (int i = 0; i < xql.nrows(); i++) {
-      for (int j = 0; j < fs_1[1].eNoN; j++) {
-        xql(i,j) = xl(i,j);
-      }
-    }
+    xwl = xl;
 
     // Gauss integration 1
     //
     double Jac{0.0};
     Array<double> ksix(nsd,nsd);
+    // Total resistance factor value of the RIS valves for the current element 
+    // at different quadrature points
+    Vector<double> urisFactorTotalEl;
+    Array<double> urisValveVelTermTotalEl;
+    if (com_mod.urisFlag) {
+      uris::eval_uris_ris_factors_quadrature(com_mod, lM, fs_1[0], e, urisFactorTotalEl, urisValveVelTermTotalEl);
+    }
+
+    Array<double> fiber_values = Fibers::zero_fibers(nsd);
+    Eigen::MatrixXd F0 = Eigen::MatrixXd::Identity(nsd, nsd);
 
     for (int g = 0; g < fs_1[0].nG; g++) {
-      if (g == 0 || !fs_1[1].lShpF) {
-        auto Nx = fs_1[1].Nx.rslice(g);
-        nn::gnn(fs_1[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
+      if (mesh_has_fibers) {
+        fiber_values = lM.fibers.get_quadrature_fibers(
+            nsd, g, e, orthonormalize_fibers);
       }
+      auto fibers = mat_fun::eigen_view_mutable(fiber_values);
 
-      if (g == 0 || !fs_1[0].lShpF) {
+      // Shape function gradients and the viscous response are constant
+      // within linear triangles and tetrahedra.
+      bool recompute_visc = (g == 0 || !fs_1[0].lShpF);
+
+      if (recompute_visc) {
         auto Nx = fs_1[0].Nx.rslice(g);
         nn::gnn(fs_1[0].eNoN, nsd, nsd, Nx, xwl, Nwx, Jac, ksix);
         if (utils::is_zero(Jac)) {
@@ -186,73 +194,57 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         nn::gn_nxx(l, fs_1[0].eNoN, nsd, nsd, Nx, Nxx, xwl, Nwx, Nwxx);
       }
 
-      double w = fs_1[0].w(g) * Jac;
-
-      // Plot the coordinates of the quad point in the current configuration
-      if (com_mod.urisFlag) {
-        Vector<double> distSrf(com_mod.nUris);
-        distSrf = 0.0;
-        for (int a = 0; a < eNoN; a++) {
-          int Ac = lM.IEN(a,e);
-          for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
-            distSrf(iUris) += fs_1[0].N(a,g) * std::fabs(com_mod.uris[iUris].sdf(Ac));
-          }
-        }
-
-        DDir = 0.0;
-        double sdf_deps_temp = 0;
-        double DDirTmp = 0.0;
-        for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
-          // if (distSrf(iUris) <= com_mod.uris[iUris].sdf_deps) {
-          //   DDirTmp = (1 + cos(pi*distSrf(iUris)/com_mod.uris[iUris].sdf_deps))/
-          //             (2*com_mod.uris[iUris].sdf_deps*com_mod.uris[iUris].sdf_deps);
-          //   if (DDirTmp > DDir) {DDir = DDirTmp;}
-          // }
-
-          if (com_mod.uris[iUris].clsFlg) {
-            sdf_deps_temp = com_mod.uris[iUris].sdf_deps_close;
-          } else {
-            sdf_deps_temp = com_mod.uris[iUris].sdf_deps;
-          }
-          if (distSrf(iUris) <= sdf_deps_temp) {
-            DDirTmp = (1 + cos(pi*distSrf(iUris)/sdf_deps_temp))/
-                      (2*sdf_deps_temp*sdf_deps_temp);
-            if (DDirTmp > DDir) {DDir = DDirTmp;}
-          }
-        }
-
-        if (!com_mod.urisActFlag) {DDir = 0.0;}
-
-        // std::cout << "===== DDir: " << DDir << std::endl;
+      if (vmsStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
 
+      if (prestrained) {
+        const Eigen::MatrixXd F0_g = lM.prestrain.get(g, e);
+        recompute_visc = recompute_visc || F0_g != F0;
+        F0 = F0_g;
+      }
+
+      double w = fs_1[0].w(g) * Jac;
 
       if (nsd == 3) {
         switch (cPhys) {
           case Equation_fluid: {
             auto N0 = fs_1[0].N.col(g);
             auto N1 = fs_1[1].N.col(g);
+            double urisFactorTotal = 0.0;
+            Vector<double> urisValveVelTermTotal(nsd);
+            if (com_mod.urisFlag) {
+              urisFactorTotal = urisFactorTotalEl(g);
+              urisValveVelTermTotal = urisValveVelTermTotalEl.rcol(g);
+            }
             
             // using zero permeability to use Navier-Stokes here, not Navier-Stokes-Brinkman
-            // fluid::fluid_3d_m(com_mod, vmsStab, fs_1[0].eNoN, fs_1[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0);
-            fluid::fluid_3d_m(com_mod, vmsStab, fs_1[0].eNoN, fs_1[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0, DDir);
+            fluid::fluid_3d_m(com_mod, vmsStab, fs_1[0].eNoN, fs_1[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0, urisFactorTotal, urisValveVelTermTotal);
 
           } break;
 
           case Equation_struct: {
             auto N0 = fs_1[0].N.col(g);
-            struct_ns::struct_3d(com_mod, cep_mod, fs_1[0].eNoN, nFn, w, N0, Nwx, al, yl, dl, bfl, fN, pS0l, pSl, ya_l, lR, lK);
+            struct_ns::struct_3d(com_mod, cep_mod, fs_1[0].eNoN, w, N0,
+                                 Nwx, al, yl, dl, bfl, mat_fun::Matrix<3>(F0), fibers, pS0l, pSl,
+                                 active_stress_evaluator, lR, lK, recompute_visc);
           } break;
           case Equation_lElas:
             throw std::runtime_error("[construct_fsi] LELAS3D not implemented");
             //CALL LELAS3D(fs(1).eNoN, w, fs(1).N(:,g), Nwx, al, dl, bfl, pS0l, pSl, lR, lK)
           break;
 
-          case Equation_ustruct:
+          case Equation_ustruct: {
             auto N0 = fs_1[0].N.col(g);
             auto N1 = fs_1[1].N.col(g);
-            ustruct::ustruct_3d_m(com_mod, cep_mod, vmsStab, fs_1[0].eNoN, fs_1[1].eNoN, nFn, w, Jac, N0, N1, Nwx, al, yl, dl, bfl, fN, ya_l, lR, lK, lKd);
-          break;
+            ustruct::ustruct_3d_m(com_mod, cep_mod, vmsStab, fs_1[0].eNoN,
+                                  fs_1[1].eNoN, w, Jac, N0, N1, Nwx, al,
+                                  yl, dl, bfl, fibers, active_stress_evaluator, lR,
+                                  lK, lKd, recompute_visc);
+          } break;
           }
 
       } else if (nsd == 2) {
@@ -272,16 +264,26 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
 
           case Equation_struct: {
             auto N0 = fs_1[0].N.col(g);
-            struct_ns::struct_2d(com_mod, cep_mod, fs_1[0].eNoN, nFn, w, N0, Nwx, al, yl, dl, bfl, fN, pS0l, pSl, ya_l, lR, lK);
+            struct_ns::struct_2d(com_mod, cep_mod, fs_1[0].eNoN, w, N0,
+                                 Nwx, al, yl, dl, bfl, mat_fun::Matrix<2>(F0), fibers, pS0l, pSl,
+                                 active_stress_evaluator, lR, lK, recompute_visc);
           } break;
 
           case Equation_ustruct:
             throw std::runtime_error("[construct_fsi] USTRUCT2D_M not implemented");
-            //CALL USTRUCT2D_M(vmsStab, fs(1).eNoN, fs(2).eNoN, nFn, w, Jac, fs(1).N(:,g), fs(2).N(:,g), Nwx, al, yl, dl, bfl, fN, ya_l, lR, lK, lKd)
+            //CALL USTRUCT2D_M(vmsStab, fs(1).eNoN, fs(2).eNoN, nFn, w, Jac, fs(1).N(:,g), fs(2).N(:,g), Nwx, al, yl, dl, bfl, fibers, ya_l, lR, lK, lKd)
           break;
         }
       }
     } // g: loop
+
+    // If the number of quadrature points is different for the continuity and 
+    // momentum function spaces, recompute the RIS factor
+    if (com_mod.urisFlag) {
+      if (urisFactorTotalEl.size() != fs_2[1].nG) {
+        uris::eval_uris_ris_factors_quadrature(com_mod, lM, fs_2[1], e, urisFactorTotalEl, urisValveVelTermTotalEl);
+      }
+    }
 
     // Gauss integration 2
     //
@@ -295,13 +297,11 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
         }
       }
 
-      if (g == 0 || !fs_2[1].lShpF) {
-        auto Nx = fs_2[1].Nx.rslice(g);
-        nn::gnn(fs_2[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
-
-        if (utils::is_zero(Jac)) {
-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
-        }
+      if (vmsStab) {
+        Nqx = Nwx;
+      } else {
+        mat_fun::eigen_view_mutable(Nqx).noalias() =
+            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
       }
       double w = fs_2[1].w(g) * Jac;
 
@@ -310,10 +310,15 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
           case Equation_fluid: {
             auto N0 = fs_2[0].N.col(g);
             auto N1 = fs_2[1].N.col(g);
+            double urisFactorTotal = 0.0;
+            Vector<double> urisValveVelTermTotal(nsd);
+            if (com_mod.urisFlag) {
+              urisFactorTotal = urisFactorTotalEl(g);
+              urisValveVelTermTotal = urisValveVelTermTotalEl.rcol(g);
+            }
             
             // using zero permeability to use Navier-Stokes here, not Navier-Stokes-Brinkman
-            //fluid::fluid_3d_c(com_mod, vmsStab, fs_2[0].eNoN, fs_2[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0);
-            fluid::fluid_3d_c(com_mod, vmsStab, fs_2[0].eNoN, fs_2[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0, DDir);
+            fluid::fluid_3d_c(com_mod, vmsStab, fs_2[0].eNoN, fs_2[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, 0.0, urisFactorTotal, urisValveVelTermTotal);
           } break;
 
           case Equation_ustruct:

@@ -48,23 +48,9 @@ set(CSRCS
 )
 
 add_library(${lib} ${SV_LIBRARY_TYPE} ${CSRCS})
+target_include_directories(${lib} PRIVATE ${SV_SOURCE_DIR}/ThirdParty/eigen/include/eigen3)
 
-set(_sv_linear_solver_mpi_libraries)
-if(TARGET MPI::MPI_CXX)
-  list(APPEND _sv_linear_solver_mpi_libraries MPI::MPI_CXX)
-elseif(MPI_CXX_LIBRARIES)
-  list(APPEND _sv_linear_solver_mpi_libraries ${MPI_CXX_LIBRARIES})
-elseif(MPI_LIBRARIES)
-  list(APPEND _sv_linear_solver_mpi_libraries ${MPI_LIBRARIES})
-elseif(MPI_LIBRARY AND NOT MPI_LIBRARY MATCHES "-NOTFOUND$")
-  list(APPEND _sv_linear_solver_mpi_libraries ${MPI_LIBRARY})
-endif()
-
-if(MPI_Fortran_LIBRARIES)
-  list(APPEND _sv_linear_solver_mpi_libraries ${MPI_Fortran_LIBRARIES})
-endif()
-
-target_link_libraries(${lib} ${_sv_linear_solver_mpi_libraries})
+target_link_libraries(${lib} MPI::MPI_CXX ${MPI_Fortran_LIBRARIES})
 #target_link_libraries(${lib} ${MPI_LIBRARY} ${MPI_Fortran_LIBRARIES} ${VTK_LIBRARIES})
 
 # extra MPI libraries only if there are not set to NOT_FOUND or other null 
@@ -83,8 +69,4 @@ if(SV_INSTALL_HEADERS)
   install(FILES ${HDRS}
     DESTINATION ${SV_INSTALL_INCLUDE_DIR}/core COMPONENT CoreHeaders
     )
-endif()
-if(ENABLE_COVERAGE)
-  # set compiler flags
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0 -coverage")
 endif()

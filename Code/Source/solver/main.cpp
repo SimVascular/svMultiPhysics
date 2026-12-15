@@ -9,10 +9,13 @@
 //
 #include "Simulation.h"
 #include "Integrator.h"
+#include "PerformanceReporter.h"
+#include "RuntimeIdentity.h"
 
 #include "all_fun.h"
 #include "bf.h"
 #include "contact.h"
+#include "Core/Exception.h"
 #include "distribute.h"
 #include "eq_assem.h"
 #include "fs.h"
@@ -24,16 +27,18 @@
 #include "remesh.h"
 #include "set_bc.h"
 #include "txt.h"
-#include "ustruct.h"
+#include "solid/ustruct.h"
 #include "vtk_xml.h"
 #include "ris.h"
 #include "uris.h"
 
 #include <stdlib.h>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <cmath>
-#include <fstream>
+#include <string>
+#include <vector>
 
 //------------------------
 // add_eq_linear_algebra
@@ -121,43 +126,34 @@ void iterate_precomputed_time(Simulation* simulation, SolutionStates& solutions)
     // This loop is used to interpolate between known time values of the precomputed
     // state-variable solution
     for (int l = 0; l < com_mod.nMsh; l++) {
-      auto lM = com_mod.msh[l];
-      if (lM.Ys.nslices() > 1) {
+      auto& Ys = com_mod.msh[l].Ys;
+      if (Ys.nslices() > 1) {
         // If there is only one temporal slice, then the solution is assumed constant
         // in time and no interpolation is performed
         // If there are multiple temporal slices, then the solution is linearly interpolated
         // between the known time values and the current time.
-        double precompDt = com_mod.precompDt;
-        double preTT = precompDt * (lM.Ys.nslices() - 1);
-        double cT = cTS * dt;
-        double rT = std::fmod(cT, preTT);
-        int n1, n2;
-        double alpha;
-        if (precompDt == dt) {
-          alpha =  0.0;
-          if (cTS < lM.Ys.nslices()) {
-            n1 = cTS - 1;
-          } else {
-            n1 = cTS % lM.Ys.nslices() - 1;
-          }
-        } else {
-          n1 = static_cast<int>(rT / precompDt) - 1;
-          alpha = std::fmod(rT, precompDt);
-        }
-        n2 = n1 + 1;
+        // Slice k is the solution at time k*Time_step. Periodic slices are one period of
+        // nslices*Time_step, so slice 0 is not repeated at the end. Otherwise the last
+        // slice is held after its time.
+        const int nslices = Ys.nslices();
+        double s = cTS * (dt / com_mod.precompDt);
+        s = com_mod.precompPeriodic ? std::fmod(s, nslices) : std::fmin(s, nslices - 1.0);
+        const int n1 = static_cast<int>(s);
+        const int n2 = (n1 + 1) % nslices;
+        const double alpha = s - n1;
         for (int i = 0; i < tnNo; i++) {
           for (int j = 0; j < nsd; j++) {
             if (alpha == 0.0) {
-              Yn(j, i) = lM.Ys(j, i, n2);
+              Yn(j, i) = Ys(j, i, n1);
             } else {
-              Yn(j, i) = (1.0 - alpha) * lM.Ys(j, i, n1) + alpha * lM.Ys(j, i, n2);
+              Yn(j, i) = (1.0 - alpha) * Ys(j, i, n1) + alpha * Ys(j, i, n2);
             }
           }
         }
       } else {
         for (int i = 0; i < tnNo; i++) {
           for (int j = 0; j < nsd; j++) {
-            Yn(j, i) = lM.Ys(j, i, 0);
+            Yn(j, i) = Ys(j, i, 0);
           }
         }
       }
@@ -250,10 +246,6 @@ void iterate_solution(Simulation* simulation)
   auto& Yn = solutions.current.get_velocity();     // New variables (velocity)
   auto& Dn = solutions.current.get_displacement(); // New integrated variables (displacement)
 
-  bool l1 = false;
-  bool l2 = false;
-  bool l3 = false;
-
   #ifdef debug_iterate_solution
   dmsg << "Start Outer Loop ..." << std::endl;
   #endif
@@ -264,6 +256,14 @@ void iterate_solution(Simulation* simulation)
   // Uncomment these two lines to enable writting values to a file.
   //Array<double>::write_enabled = true;
   //Array3<double>::write_enabled = true;
+
+  // Write the initial condition, which the Integrator has copied into the
+  // current solution. cTS is non-zero when restarting from a file or when
+  // continuing after remeshing, where the time step has already been written.
+  if (com_mod.saveVTK && cTS == 0 && com_mod.saveATS == 0) {
+    SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+    vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
+  }
 
   // Outer loop for marching in time. When entering this loop, all old
   // variables are completely set and satisfy BCs.
@@ -348,8 +348,12 @@ void iterate_solution(Simulation* simulation)
     dmsg << "Starting Newton iteration via Integrator ..." << std::endl;
     #endif
 
-    int iEqOld = cEq;
-    integrator.step();
+    // Results of this time step are written to a VTU file
+    const bool save_vtu = com_mod.saveVTK && cTS % com_mod.saveIncr == 0 &&
+                          cTS >= com_mod.saveATS;
+
+    integrator.step(save_vtu);
+    simulation->timings.count_time_step();
 
     #ifdef debug_iterate_solution
     dmsg << ">>> End of Newton iteration" << std::endl;
@@ -400,41 +404,38 @@ void iterate_solution(Simulation* simulation)
     dmsg << "Saving the TXT files containing ECGs ..." << std::endl;
     #endif
 
-    txt_ns::txt(simulation, false, solutions);
+    {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+      txt_ns::txt(simulation, false, solutions);
+    }
 
-    // If remeshing is required then save current solution.
-    //
-    if (com_mod.rmsh.isReqd) {
-      l1 = ((cTS % com_mod.rmsh.cpVar) == 0);
-      if (l1) {
-        #ifdef debug_iterate_solution
-        dmsg << "Saving last solution for remeshing." << std::endl; 
-        #endif
-        com_mod.rmsh.rTS = cTS - 1;
-        com_mod.rmsh.time = time - dt;
-        for (int i = 0; i < com_mod.rmsh.iNorm.size(); i++) {
-          com_mod.rmsh.iNorm(i) = com_mod.eq[i].iNorm;
-        }
-
-        com_mod.rmsh.A0 = Ao;
-        com_mod.rmsh.Y0 = Yo;
-        com_mod.rmsh.D0 = Do;
+    if (com_mod.rmsh.isReqd &&           // remeshing is required...
+        cTS % com_mod.rmsh.cpVar == 0) { // ...and this is a time step when the
+                                         // solution is saved for remeshing
+      #ifdef debug_iterate_solution
+      dmsg << "Saving last solution for remeshing." << std::endl;
+      #endif
+      com_mod.rmsh.rTS = cTS - 1;
+      com_mod.rmsh.time = time - dt;
+      for (int i = 0; i < com_mod.rmsh.iNorm.size(); i++) {
+        com_mod.rmsh.iNorm(i) = com_mod.eq[i].iNorm;
       }
+
+      com_mod.rmsh.A0 = Ao;
+      com_mod.rmsh.Y0 = Yo;
+      com_mod.rmsh.D0 = Do;
     }
 
     // Look for a file containg a time step to stop the simulation.
     //
     // stopTrigName = "STOP_SIM"
     //
-    auto& stopTrigName = com_mod.stopTrigName;
-    bool l1 = false;
+    auto &stopTrigName = com_mod.stopTrigName;
     int stopTS = 0;
-    int count = -1;
 
     if (cm.mas(cm_mod)) {
       if (FILE *fp = fopen(stopTrigName.c_str(), "r")) {
-        l1 = true;
-        count = fscanf(fp, "%d", &stopTS);
+        const int count = fscanf(fp, "%d", &stopTS);
 
         if (count == 0) {
           stopTS = cTS;
@@ -452,52 +453,33 @@ void iterate_solution(Simulation* simulation)
 
     cm.bcast(cm_mod, &stopTS);
 
-    l1 = (cTS >= stopTS);
-    l2 = ((cTS % com_mod.stFileIncr) == 0);
+    const bool reached_stop_time_step = cTS >= stopTS;
+    const bool is_restart_output_step = cTS % com_mod.stFileIncr == 0;
 
     #ifdef debug_iterate_solution
-    dmsg; 
-    dmsg << "stFileIncr: " << com_mod.stFileIncr; 
-    dmsg << "l1: " << l1; 
-    dmsg << "l2: " << l2; 
+    dmsg;
+    dmsg << "stFileIncr: " << com_mod.stFileIncr;
+    dmsg << "reached_stop_time_step: " << reached_stop_time_step;
+    dmsg << "is_restart_output_step: " << is_restart_output_step;
     #endif
 
     // Saving the result to restart bin file
-    if (l1 || l2) {
-       output::write_restart(simulation, com_mod.timeP, solutions);
+    if (reached_stop_time_step || is_restart_output_step) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+      output::write_restart(simulation, com_mod.timeP, solutions);
     }
 
     // Writing results into the disk with VTU format
     //
     #ifdef debug_iterate_solution
-    dmsg; 
-    dmsg << "saveVTK: " << com_mod.saveVTK; 
+    dmsg;
+    dmsg << "saveVTK: " << com_mod.saveVTK;
+    dmsg << "save_vtu: " << save_vtu;
     #endif
 
-    if (com_mod.saveVTK) {
-      l2 = ((cTS % com_mod.saveIncr) == 0);
-      l3 = (cTS >= com_mod.saveATS);
-      #ifdef debug_iterate_solution
-      dmsg << "l2: " << l2; 
-      dmsg << "l3: " << l3; 
-      #endif
-
-      if (l2 && l3) {
-        output::output_result(simulation, com_mod.timeP, 3, iEqOld);
-        bool lAvg = false;
-        vtk_xml::write_vtus(simulation, solutions, lAvg);
-      } else {
-        output::output_result(simulation, com_mod.timeP, 2, iEqOld);
-      }
-
-    } else {
-      output::output_result(simulation, com_mod.timeP, 2, iEqOld);
-    }
-
-    // [NOTE] Not implemented.
-    //
-    if (com_mod.pstEq) {
-      //CALL OUTDNORM()
+    if (save_vtu) {
+      SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
+      vtk_xml::write_vtus(simulation, solutions, /* lAvg = */ false);
     }
 
     if (com_mod.ibFlag) {
@@ -522,9 +504,12 @@ void iterate_solution(Simulation* simulation)
         } else {
           uris::uris_meanv(com_mod, cm_mod, iUris, solutions);
         }
+        # ifdef debug_iterate_solution
         if (cm.mas(cm_mod)) {
-          std::cout << " URIS surface: " << com_mod.uris[iUris].name << ", count: " << com_mod.uris[iUris].cnt << std::endl;
+          dmsg << " URIS surface: " + com_mod.uris[iUris].name + ", count: " 
+               + std::to_string(com_mod.uris[iUris].cnt) << std::endl;
         }
+        # endif
       }
 
       if (com_mod.mvMsh) {
@@ -532,15 +517,15 @@ void iterate_solution(Simulation* simulation)
       }
 
       if (cm.mas(cm_mod)) {
-        if (l2 && l3) {
+        if (save_vtu) {
+          SimulationTimings::Scope output_time(simulation->timings, SimulationTimings::Phase::output);
           uris::uris_write_vtus(com_mod);
         }
       }
     }
-    // end RIS/URIS stuff 
+    // end RIS/URIS stuff
 
-    // Exiting outer loop if l1
-    if (l1) {
+    if (reached_stop_time_step) {
       break;
     }
 
@@ -582,12 +567,9 @@ int main(int argc, char *argv[])
     exit(1);
   }
 
-  // Process extra arguments for XML parameter substitution.
-  for (int i = 2; i < argc; i++) {
-    std::string str(argv[i]);
-    int pos = str.find("=");
-    auto name = str.substr(0,pos);
-    auto value = str.substr(pos+1,str.size());
+  if (std::string(argv[1]) == "--version") {
+    runtime_identity::print_version();
+    return 0;
   }
 
   std::cout << std::scientific << std::setprecision(16);
@@ -598,6 +580,14 @@ int main(int argc, char *argv[])
   MPI_Init(&argc, &argv);
   MPI_Comm_rank(MPI_COMM_WORLD, &mpi_rank);
   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
+
+  const auto runtime_identity_snapshot = runtime_identity::print_runtime_identity(mpi_rank, mpi_size);
+  if (std::string(argv[1]) == "--architecture") {
+    MPI_Finalize();
+    return 0;
+  }
+
+  const auto simulation_start = std::chrono::steady_clock::now();
 
 #ifdef ENABLE_ARRAY_INDEX_CHECKING
   if (mpi_rank == 0) {
@@ -620,6 +610,7 @@ int main(int argc, char *argv[])
   dmsg.banner();
   #endif
 
+  try {
   // Iterate for restarting a simulation after remeshing. 
   //
   while (true) {
@@ -629,13 +620,19 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Read files " << " ... ";
     #endif
-    read_files(simulation, file_name);
+    {
+      SimulationTimings::Scope input_time(simulation->timings, SimulationTimings::Phase::input);
+      read_files(simulation, file_name);
+    }
     
     // Distribute data to processors.
     #ifdef debug_main
     dmsg << "Distribute data to processors " << " ... ";
     #endif
-    distribute(simulation);
+    {
+      SimulationTimings::Scope distribution_time(simulation->timings, SimulationTimings::Phase::distribution);
+      distribute(simulation);
+    }
 
     // Initialize simulation data.
     //
@@ -644,13 +641,19 @@ int main(int argc, char *argv[])
     #ifdef debug_main
     dmsg << "Initialize " << " ... ";
     #endif
-    initialize(simulation, init_time);
+    {
+      SimulationTimings::Scope initialization_time(simulation->timings, SimulationTimings::Phase::initialization);
+      initialize(simulation, init_time);
 
-    // Create LinearAlgebra objects for each equation.
-    //
-    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
-      auto& eq = simulation->com_mod.eq[iEq];
-      add_eq_linear_algebra(simulation->com_mod, eq);
+      // Create LinearAlgebra objects for each equation.
+      //
+      std::vector<std::string> equation_symbols;
+      for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+        auto& eq = simulation->com_mod.eq[iEq];
+        equation_symbols.push_back(eq.sym);
+        add_eq_linear_algebra(simulation->com_mod, eq);
+      }
+      simulation->timings.set_equations(equation_symbols);
     }
 
     #ifdef debug_main
@@ -664,7 +667,10 @@ int main(int argc, char *argv[])
     #endif
 
     // Run the simulation.
-    run_simulation(simulation);
+    {
+      SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+      run_simulation(simulation);
+    }
 
     #ifdef debug_main
     dmsg << "resetSim: " << simulation->com_mod.resetSim;
@@ -676,7 +682,10 @@ int main(int argc, char *argv[])
       #ifdef debug_main
       dmsg << "Calling remesh_restart" << " ..."; 
       #endif
-      remesh::remesh_restart(simulation);
+      {
+        SimulationTimings::Scope step_time(simulation->timings, SimulationTimings::Phase::time_stepping);
+        remesh::remesh_restart(simulation);
+      }
       #ifdef debug_main
       dmsg << "Continue the simulation " << " ";
       #endif
@@ -685,10 +694,42 @@ int main(int argc, char *argv[])
     }
   }
 
-   for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
+  {
+    SimulationTimings::Scope finalize_time(simulation->timings, SimulationTimings::Phase::finalization);
+    for (int iEq = 0; iEq < simulation->com_mod.nEq; iEq++) {
       auto& eq = simulation->com_mod.eq[iEq];
       finalize_linear_algebra(eq);
     }
+  }
 
+  PerformanceReporter reporter(simulation->timings.snapshot(), runtime_identity_snapshot);
+  reporter.write(file_name, simulation->chnl_mod.appPath,
+                 std::chrono::steady_clock::now() - simulation_start, MPI_COMM_WORLD);
   MPI_Finalize();
+  return 0;
+
+  } catch (const svmp::ExceptionBase& exception) {
+    if (mpi_rank == 0) {
+      std::cerr << "[svMultiPhysics] ERROR: The svMultiPhysics program has failed due to unhandled exception." << std::endl;
+      std::cerr << exception.what() << std::endl;
+    }
+    svmp::ExceptionRuntime::abort_mpi_if_needed(EXIT_FAILURE);
+    svmp::ExceptionRuntime::finalize_mpi_if_needed();
+    return EXIT_FAILURE;
+  } catch (const std::exception& exception) {
+    if (mpi_rank == 0) {
+      std::cerr << "[svMultiPhysics] ERROR: The svMultiPhysics program has failed due to unhandled exception." << std::endl;
+      std::cerr << exception.what() << std::endl;
+    }
+    svmp::ExceptionRuntime::abort_mpi_if_needed(EXIT_FAILURE);
+    svmp::ExceptionRuntime::finalize_mpi_if_needed();
+    return EXIT_FAILURE;
+  } catch (...) {
+    if (mpi_rank == 0) {
+      std::cerr << "[svMultiPhysics] ERROR: The svMultiPhysics program has failed due to an unknown unhandled exception." << std::endl;
+    }
+    svmp::ExceptionRuntime::abort_mpi_if_needed(EXIT_FAILURE);
+    svmp::ExceptionRuntime::finalize_mpi_if_needed();
+    return EXIT_FAILURE;
+  }
 }

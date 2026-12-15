@@ -8,9 +8,8 @@
 #include "all_fun.h"
 #include "cmm.h"
 #include "consts.h"
-#include "fft.h"
 #include "lhsa.h"
-#include "shells.h"
+#include "solid/shells.h"
 #include "utils.h"
 
 namespace bf {
@@ -137,6 +136,8 @@ void set_bf_l(ComMod& com_mod, bfType& lBf, mshType& lM, const SolutionStates& s
   const int nNo = lM.nNo;
   const int idof = lBf.dof;
   const int eNoN = lM.eNoN;
+  const double alpha_time = utils::generalized_alpha_time(
+      com_mod.time, com_mod.dt, com_mod.eq[com_mod.cEq].af);
   #ifdef debug_set_bf_l 
   dmsg << "nsd: " << nsd;
   dmsg << "idof: " << idof;
@@ -151,13 +152,12 @@ void set_bf_l(ComMod& com_mod, bfType& lBf, mshType& lM, const SolutionStates& s
     f = lBf.b;
 
   } else if (utils::btest(lBf.bType, enum_int(BodyForceType::bfType_ustd))) {
-    Vector<double> rtmp(1);
-    ifft(com_mod, lBf.bt, f, rtmp);
+    f = lBf.bt.value(alpha_time);
 
   } else if (utils::btest(lBf.bType, enum_int(BodyForceType::bfType_gen))) {
     bfl.resize(idof,nNo); 
     Array<double> xl(idof,nNo);
-    igbc(com_mod, lBf.bm, bfl, xl);
+    all_fun::igbc(alpha_time, lBf.bm, bfl, xl);
   }
 
   Array<double> bfg(idof,tnNo);
@@ -211,5 +211,4 @@ void set_bf_l(ComMod& com_mod, bfType& lBf, mshType& lM, const SolutionStates& s
 }
 
 };
-
 

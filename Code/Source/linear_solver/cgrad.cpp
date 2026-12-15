@@ -33,10 +33,10 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
   int mynNo = lhs.mynNo;
 
   Vector<double> X(nNo), P(nNo), SP(nNo), DGP(nNo); 
-  Array<double> GP(dof,nNo), unCondU(dof,nNo);
+  Array<double> GP(dof,nNo);
 
   double time = fsi_linear_solver::fsils_cpu_t();
-  ls.suc = false;
+  ls.success = false;
   ls.iNorm = norm::fsi_ls_norms(mynNo, lhs.commu, R);
   double eps = pow(std::max(ls.absTol,ls.relTol*ls.iNorm),2.0);
   double errO = ls.iNorm*ls.iNorm;
@@ -64,28 +64,25 @@ void schur(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array<d
     last_i = i;
 
     if (err < eps) {
-      ls.suc = true;
+      ls.success = true;
       break;
     }
 
     errO = err;
 
-    // GP = G * P
-    spar_mul::fsils_spar_mul_sv(lhs, lhs.rowPtr, lhs.colPtr, dof, G, P, GP);
+    // GP = G * P and SP = L * P
+    spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, dof, G, L, P, GP, SP);
 
     for (auto& face : lhs.face) {
       if (face.coupledFlag) {
         auto unCondU = GP;
-        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, dof, unCondU, GP);
+        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, GP);
         break;
       }
     }
 
     // DGP = K * GP
     spar_mul::fsils_spar_mul_vs(lhs, lhs.rowPtr, lhs.colPtr, dof, D, GP, DGP);
-
-    // SP = L * P
-    spar_mul::fsils_spar_mul_ss(lhs, lhs.rowPtr, lhs.colPtr, L, P, SP);
 
     // SP = SP - DGP
     omp_la::omp_sum_s(nNo, -1.0, SP, DGP);
@@ -156,7 +153,7 @@ void cgrad_v(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array
   Array<double> P(dof,nNo), KP(dof,nNo), X(dof,nNo);
 
   ls.callD = fsi_linear_solver::fsils_cpu_t();
-  ls.suc = false;
+  ls.success = false;
   ls.iNorm = norm::fsi_ls_normv(dof, mynNo, lhs.commu, R);
   double eps = pow(std::max(ls.absTol, ls.relTol* ls.iNorm), 2.0);
 
@@ -181,7 +178,7 @@ void cgrad_v(FSILS_lhsType& lhs, FSILS_subLsType& ls, const int dof, const Array
     last_i = i;
 
     if (err < eps) {
-      ls.suc = true;
+      ls.success = true;
       break;
     }
 
@@ -242,7 +239,7 @@ void cgrad_s(FSILS_lhsType& lhs, FSILS_subLsType& ls, const Vector<double>& K, V
   Vector<double> P(nNo), KP(nNo), X(nNo);
 
   ls.callD = fsi_linear_solver::fsils_cpu_t();
-  ls.suc = false;
+  ls.success = false;
   ls.iNorm = norm::fsi_ls_norms(mynNo, lhs.commu, R);
   double eps = pow(std::max(ls.absTol, ls.relTol* ls.iNorm), 2.0);
   double errO = ls.iNorm * ls.iNorm;
@@ -266,7 +263,7 @@ void cgrad_s(FSILS_lhsType& lhs, FSILS_subLsType& ls, const Vector<double>& K, V
     last_i = i;
 
     if (err < eps) {
-      ls.suc = true;
+      ls.success = true;
       break;
     }
 

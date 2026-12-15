@@ -40,8 +40,8 @@
       <Face_file_path> mesh/mesh-surfaces/top.vtp </Face_file_path>
   </Add_face>
 
-  <Fiber_direction_file_path> mesh/fibersLong.vtu </Fiber_direction_file_path>
-  <Fiber_direction_file_path> mesh/fibersSheet.vtu </Fiber_direction_file_path>
+  <Fiber_direction_from_file_cells> mesh/fibersLong.vtu </Fiber_direction_from_file_cells>
+  <Fiber_direction_from_file_cells> mesh/fibersSheet.vtu </Fiber_direction_from_file_cells>
 
 </Add_mesh>
 
@@ -76,10 +76,14 @@
    <Dilational_penalty_model> ST91 </Dilational_penalty_model>
    <Penalty_parameter> 1e6 </Penalty_parameter> <!-- Pa -->
 
-   <Fiber_reinforcement_stress type="Unsteady" >
-      <Temporal_values_file_path> LV_stress.dat </Temporal_values_file_path> 
-      <Ramp_function> false </Ramp_function>
-   </Fiber_reinforcement_stress>
+   <Active_stress>
+      <Model> UniformUnsteady </Model>
+
+      <UniformUnsteady>
+         <Ramp> false </Ramp>
+         <Temporal_values_file_path> LV_stress.dat </Temporal_values_file_path>
+      </UniformUnsteady>
+   </Active_stress>
 
     <Output type="Spatial" >
      <Displacement> true </Displacement>

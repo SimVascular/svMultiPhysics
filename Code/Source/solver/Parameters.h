@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #ifndef PARAMETERS_H 
-#define PARAMETERS_H 
+#define PARAMETERS_H
 
 #include <any>
 #include <functional>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -16,6 +17,9 @@
 #include <variant>
 #include <vector>
 
+#include "Vector.h"
+
+#include "Core/Exception.h"
 #include "tinyxml2.h"
 
 template<typename T>
@@ -124,6 +128,12 @@ class Parameter
     /// @brief Set the parameter value from a string.
     void set(const std::string& str_value)
     {
+      if constexpr (std::is_same_v<T, std::string>) {
+        value_ = str_value.substr(0, str_value.find_last_not_of(" \t\r\n") + 1);
+        value_.erase(0, value_.find_first_not_of(" \t\r\n"));
+        value_set_ = true;
+        return;
+      }
       if (str_value == "") {
         value_ = T{0};
       }
@@ -136,7 +146,7 @@ class Parameter
       if (!(str_stream >> value_)) {
         std::istringstream str_stream(str);
         if (!(str_stream >> std::boolalpha >> value_)) {
-          throw std::runtime_error("Incorrect value '" + str + "' for '" + name_ + "'.");
+          svmp::raise<svmp::ParseException>("Incorrect value '" + str + "' for '" + name_ + "'.");
         }
       }
 
@@ -227,6 +237,17 @@ class VectorParameter
       std::regex sep("\\(|\\)|\\,");
       auto str = std::regex_replace(str_value, sep, " ");
 
+      // If this is the first time this method is called, we clear any previous
+      // content of the vector of values. This means that, when the XML tag
+      // associated to this parameter is encoutered for the first time, the
+      // values given when declaring the parameter (see other overload of the
+      // set function) will be discarded. However, if the same XML tag is
+      // encountered again, the new values are appended, without discarding the
+      // previously encoutered ones.
+      if (!value_set_) {
+        value_.clear();
+      }
+
       if constexpr (std::is_same<T, std::string>::value) {
         std::stringstream ssin(str);
         std::string value;
@@ -240,6 +261,8 @@ class VectorParameter
           value_.push_back(value);
         }
       }
+
+      value_set_ = true;
     }
 
     bool check_required_set()
@@ -325,7 +348,7 @@ class ParameterLists
     void set_parameter_value_CANN(const std::string& name, const std::string& value) 
     {
       if (params_map.count(name) == 0) {
-        throw std::runtime_error("Unknown " + xml_element_name + " XML element '" + name + "'.");
+        svmp::raise<svmp::ParseException>("Unknown " + xml_element_name + " XML element '" + name + "'.");
       }
 
       auto& param_variant = params_map[name];
@@ -336,7 +359,7 @@ class ParameterLists
           (*vec_param)->value_.clear();  // Clear the vector before setting
           (*vec_param)->set(value);  // Set the new value
         } else {
-          throw std::runtime_error("Activation_functions is not a VectorParameter<int>.");
+          svmp::raise<svmp::ParseException>("Activation_functions is not a VectorParameter<int>.");
         }
       }
       // Check for Weights
@@ -345,7 +368,7 @@ class ParameterLists
           (*vec_param)->value_.clear();  // Clear the vector before setting
           (*vec_param)->set(value);  // Set the new value
         } else {
-          throw std::runtime_error("Weights is not a VectorParameter<double>.");
+          svmp::raise<svmp::ParseException>("Weights is not a VectorParameter<double>.");
         }
       }
       // Default: everything else
@@ -362,7 +385,7 @@ class ParameterLists
     void set_parameter_value(const std::string& name, const std::string& value) 
     {
       if (params_map.count(name) == 0) {
-        throw std::runtime_error("Unknown " + xml_element_name + " XML element '" + name + "'.");
+        svmp::raise<svmp::ParseException>("Unknown " + xml_element_name + " XML element '" + name + "'.");
       }
 
       std::visit([value](auto&& p) { p->set(value); }, params_map[name]);
@@ -377,14 +400,13 @@ class ParameterLists
         if (std::visit([](auto&& p) {
           return !p->check_required_set();
         }, param)) { 
-          throw std::runtime_error(xml_element_name + " XML element '" + key + "' has not been set.");
+          svmp::raise<svmp::ParseException>(xml_element_name + " XML element '" + key + "' has not been set.");
         }
       }
     }
 
     /// @brief Get the defined parameters as a map of strings.
-    std::map<std::string,std::string> get_parameter_list()
-    {
+    std::map<std::string, std::string> get_parameter_list() const {
       std::map<std::string,std::string> params;
 
       for (auto& [ key, param ] : params_map) {
@@ -618,32 +640,6 @@ class ConstitutiveModelParameters : public ParameterLists
     bool value_set = false;
 };
 
-/// @brief Couple to reduced-order models.
-class CoupleCplBCParameters : public ParameterLists
-{
-  public:
-    CoupleCplBCParameters();
-
-    static const std::string xml_element_name_;
-
-    bool defined() const { return value_set; };
-    void set_values(tinyxml2::XMLElement* xml_elem);
-    void print_parameters();
-
-    // attribute.
-    Parameter<std::string> type;
-
-    Parameter<std::string> file_name_for_0D_3D_communication;
-    Parameter<std::string> file_name_for_saving_unknowns;
-    Parameter<int> number_of_unknowns;
-    Parameter<int> number_of_user_defined_outputs;
-    Parameter<std::string> unknowns_initialization_file_path;
-
-    Parameter<std::string> zerod_code_file_path;
-
-    bool value_set = false;
-};
-
 /// @brief Coupling to GenBC.
 class CoupleGenBCParameters : public ParameterLists
 {
@@ -667,6 +663,17 @@ class CoupleGenBCParameters : public ParameterLists
 //----------------------------------
 // svZeroDSolverInterfaceParameters
 //----------------------------------
+/// @brief Parameters for coupling to the svZeroDSolver (0D lumped-parameter solver).
+///
+/// XML element: \code {.xml}
+/// <svZeroDSolver_interface>
+///   <Coupling_type> implicit </Coupling_type>
+///   <Configuration_file> svzerod_3Dcoupling.json </Configuration_file>
+///   <Shared_library> /path/to/libsvzero_interface </Shared_library>
+///   <Finite_difference_absolute_perturbation> 1.0e-7 </Finite_difference_absolute_perturbation>
+///   <Finite_difference_relative_perturbation> 1.0e-5 </Finite_difference_relative_perturbation>
+/// </svZeroDSolver_interface>
+/// \endcode
 //
 class svZeroDSolverInterfaceParameters : public ParameterLists
 {
@@ -684,6 +691,50 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
     Parameter<double> initial_flows;
     Parameter<double> initial_pressures;
 
+    Parameter<double> finite_difference_absolute_perturbation;
+    Parameter<double> finite_difference_relative_perturbation;
+
+    Parameter<std::string> shared_library;
+
+    bool value_set = false;
+};
+
+//----------------------------------
+// svOneDSolverInterfaceParameters
+//----------------------------------
+/// @brief Parameters for coupling to the svOneDSolver (1D blood-flow solver).
+///
+/// XML element: \code {.xml}
+/// <svOneDSolver_interface>
+///   <Coupling_type> Implicit </Coupling_type>
+///   <Shared_library> /path/to/libsvoned_interface </Shared_library>
+/// </svOneDSolver_interface>
+/// \endcode
+///
+/// Notes
+/// -----
+///   Coupling_type: "Explicit" | "Implicit" | "Semi-implicit"
+///     Controls how the 3D Newton iteration couples to the 1D solver
+///     (same semantics as the 0D coupling_type).
+///   Shared_library: Path to the 1D interface shared library.  The
+///     extension (.so or .dylib) may be omitted; it will be appended
+///     automatically based on the platform.
+///
+///   Each coupled face specifies its own input file via
+///   <Coupling_interface> <svOneDSolver_input_file> ... </svOneDSolver_input_file>
+///   </Coupling_interface> inside the corresponding <Add_BC> element.
+//
+class svOneDSolverInterfaceParameters : public ParameterLists
+{
+  public:
+    svOneDSolverInterfaceParameters();
+
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+
+    Parameter<std::string> coupling_type;
     Parameter<std::string> shared_library;
 
     bool value_set = false;
@@ -779,6 +830,50 @@ class BoundaryConditionTissueSupportParameters : public ParameterLists
     bool value_set = false;
 };
 
+/// @brief svZeroDSolver coupling options under Add_BC (with Time_dependence Coupled).
+///
+/// \code {.xml}
+//  <Coupling_interface>
+//    <svOneDSolver_input_file> OneDfilename.in </svOneDSolver_input_file>
+//		<Ramp_steps> 100 </Ramp_steps>
+//   	<Ramp_ref_pressure> 0.0 </Ramp_ref_pressure>
+//		<Relax_factor> 0.3 </Relax_factor>
+//  </Coupling_interface>
+/// \endcode
+class CouplingInterfaceParameters : public ParameterLists
+{
+  public:
+    CouplingInterfaceParameters();
+
+    static const std::string xml_element_name_;
+
+    void set_values(tinyxml2::XMLElement* xml_elem);
+    void print_parameters();
+
+    Parameter<std::string> svzerod_solver_block;
+    Parameter<std::string> chamber_cap_surface;
+
+    // Path to the svOneDSolver .in input file for this face (1D coupling).
+    Parameter<std::string> svoned_input_file;
+
+    // Ramp for 1D coupling initialization (both DIR and NEU coupling).
+    // Over the first Coupling_ramp_steps committed time steps the value passed
+    // to the 1D solver is linearly ramped:
+    //   DIR: pressure P ramped from Coupling_ramp_ref_pressure to actual 3D P.
+    //   NEU: output pressure P is ramped before being applied to the 3D domain.
+    // Set Coupling_ramp_steps = 0 (default) to disable.
+    Parameter<int>    coupling_ramp_steps;
+    Parameter<double> coupling_ramp_ref_pressure;
+
+    // Under-relaxation factor for the value passed to the 1D solver (both DIR and NEU coupling).
+    //   DIR: P_sent = omega * P_target + (1 - omega) * P_prev_sent
+    //   NEU: Q_sent = omega * Q_target + (1 - omega) * Q_prev_sent
+    // Range: (0, 1].  Default 1.0 = no relaxation.
+    Parameter<double> coupling_relax_factor;
+
+    bool value_set = false;
+};
+
 /// @brief The BoundaryConditionParameters stores paramaters for various
 /// type of boundary conditions under the Add_BC XML element.
 class BoundaryConditionParameters : public ParameterLists
@@ -792,8 +887,10 @@ class BoundaryConditionParameters : public ParameterLists
     // RCR parameters sub-element.
     BoundaryConditionRCRParameters rcr;
 
-    // Tissue support parameters sub-element for CMM Robin support.
     BoundaryConditionTissueSupportParameters tissue_support;
+
+    // svZeroDSolver coupling subsection (with Time_dependence Coupled).
+    CouplingInterfaceParameters coupling_interface;
 
     // Add_BC name= attribute.
     Parameter<std::string> name;
@@ -824,7 +921,6 @@ class BoundaryConditionParameters : public ParameterLists
     Parameter<std::string> spatial_profile_file_path;
     Parameter<std::string> spatial_values_file_path;
     Parameter<double> stiffness;
-    Parameter<std::string> svzerod_solver_block;
 
     Parameter<std::string> temporal_and_spatial_values_file_path;
     Parameter<std::string> temporal_values_file_path;
@@ -890,6 +986,7 @@ class PrecomputedSolutionParameters: public ParameterLists
 
     Parameter<std::string> field_name;
     Parameter<std::string> file_path;
+    Parameter<bool> periodic;
     Parameter<double> time_step;
     Parameter<bool> use_precomputed_solution;
 };
@@ -1092,6 +1189,58 @@ class LinearSolverParameters : public ParameterLists
     LinearAlgebraParameters linear_algebra;
 };
 
+/// @brief Stores <Box> parameters for CEP stimulus spatial bounds.
+class StimulusBoxParameters : public ParameterLists
+{
+  public:
+    StimulusBoxParameters();
+
+    /// @brief XML element name for CEP stimulus box spatial bounds.
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+
+    VectorParameter<double> minimum;
+    VectorParameter<double> maximum;
+
+    bool value_set = false;
+};
+
+/// @brief Stores <Sphere> parameters for CEP stimulus spatial bounds.
+class StimulusSphereParameters : public ParameterLists
+{
+  public:
+    StimulusSphereParameters();
+
+    /// @brief XML element name for CEP stimulus sphere spatial bounds.
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+
+    VectorParameter<double> center;
+    Parameter<double> radius;
+
+    bool value_set = false;
+};
+
+/// @brief Stores <Spatial_bounds> parameters for CEP stimulus geometry restrictions.
+class StimulusSpatialBoundsParameters
+{
+  public:
+    /// @brief XML element name for CEP stimulus spatial bounds.
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+
+    StimulusBoxParameters box;
+    StimulusSphereParameters sphere;
+
+    bool value_set = false;
+};
+
 /// @brief The StimulusParameters class stores parameters for 
 /// 'Stimulus' XML element used to parameters for 
 /// pacemaker cells.
@@ -1102,13 +1251,24 @@ class LinearSolverParameters : public ParameterLists
 ///   <Start_time> 0.0 </Start_time>
 ///   <Duration> 1.0 </Duration>
 ///   <Cycle_length> 10000.0 </Cycle_length>
+///   <Spatial_bounds>
+///     <Box>
+///       <Minimum> 0.0 0.0 0.0 </Minimum>
+///       <Maximum> 1.0 1.0 1.0 </Maximum>
+///     </Box>
+///     <Sphere>
+///       <Center> 0.5 0.5 0.5 </Center>
+///       <Radius> 0.25 </Radius>
+///     </Sphere>
+///   </Spatial_bounds>
 /// </Stimulus>
 /// \endcode
 class StimulusParameters : public ParameterLists
-{ 
+{
   public:
     StimulusParameters();
 
+    /// @brief XML element name for CEP stimulus parameters.
     static const std::string xml_element_name_;
     
     bool defined() const { return value_set; };
@@ -1121,6 +1281,8 @@ class StimulusParameters : public ParameterLists
     Parameter<double> cycle_length;
     Parameter<double> duration;
     Parameter<double> start_time;
+
+    StimulusSpatialBoundsParameters spatial_bounds;
     
     bool value_set = false;
 };
@@ -1161,8 +1323,8 @@ class DirectionalDistributionParameters : public ParameterLists
     static const std::string xml_element_name_;
 
     bool defined() const { return value_set; };
-    void print_parameters();
-    void set_values(tinyxml2::XMLElement* xml_elem);
+    void print_parameters() const;
+    void set_values(const tinyxml2::XMLElement *xml_elem);
     void validate() const;  // Validate directional fractions
 
     Parameter<double> fiber_direction;
@@ -1172,117 +1334,310 @@ class DirectionalDistributionParameters : public ParameterLists
     bool value_set = false;
 };
 
-/// @brief The FiberReinforcementStressParameters class stores fiber
-/// reinforcement stress parameters for the 'Fiber_reinforcement_stress` 
-/// XML element.
+/// @brief Generic ionic model initial conditions parameters.
+class IonicInitialStateParameters : public ParameterLists {
+public:
+  /// Constructor.
+  IonicInitialStateParameters(
+      const std::string &xml_element_name_,
+      const std::vector<std::pair<std::string, double>> &states);
+
+  /// Return whether the parameters represented by this object were defined.
+  bool defined() const { return value_set; }
+
+  /// Print the value of parameters.
+  void print_parameters() const;
+
+  /// Set the value of parameters in this object from an XML element.
+  void set_values(const tinyxml2::XMLElement *xml_elem);
+
+  /// Get the value of a parameter by label.
+  double operator[](const std::string &label) const {
+    return parameters.at(label).value();
+  }
+
+  /// Name of the XML element for this object.
+  const std::string xml_element_name;
+
+  /// Flag indicating whether these XML section represented by this object is
+  /// required. It is set to true if the number of states provided to the
+  /// constructor is greater than zero.
+  const bool required;
+
+protected:
+  /// Parameter instances underlying this object.
+  std::map<std::string, Parameter<double>> parameters;
+
+  /// Flag indicating whether the values of the parameters stored in this
+  /// object have been set.
+  bool value_set = false;
+};
+
+/// @brief Parameters for a generic ionic model.
 ///
-/// \code {.xml}
-/// <Fiber_reinforcement_stress type="Unsteady" >
-///   <Temporal_values_file_path> fib_stress.dat </Temporal_values_file_path>
-///   <Ramp_function> true </Ramp_function>
-///   <Directional_distribution>
-///     <Fiber_direction> 0.7 </Fiber_direction>
-///     <Sheet_direction> 0.2 </Sheet_direction>
-///     <Sheet_normal_direction> 0.1 </Sheet_normal_direction>
-///   </Directional_distribution>
-/// </Fiber_reinforcement_stress>
-/// \endcode
-class FiberReinforcementStressParameters : public ParameterLists
-{
-  public:
-    FiberReinforcementStressParameters();
+/// Bundles initial conditions for the model's ionic concentrations and gating
+/// variables, represented by two instances of IonicInitialStateParameters.
+class IonicModelParameters : public ParameterLists {
+public:
+  /// Constructor.
+  IonicModelParameters(
+      const std::string &xml_element_name_,
+      const std::vector<std::pair<std::string, double>> &initial_X,
+      const std::vector<std::pair<std::string, double>> &initial_Xg);
 
-    static const std::string xml_element_name_;
+  /// Return whether the parameters represented by this object were defined.
+  bool defined() const { return value_set; }
 
-    bool defined() const { return value_set; };
-    void print_parameters();
-    void set_values(tinyxml2::XMLElement* xml_elem);
+  /// Print the value of parameters.
+  void print_parameters() const;
 
-    Parameter<std::string> type;
+  /// Set the values of parameters in this object from an XML element.
+  void set_values(const tinyxml2::XMLElement *xml_elem);
 
-    Parameter<bool> ramp_function;
-    Parameter<std::string> temporal_values_file_path;
-    Parameter<double> value;
+  /// Get the parameters for the state variables.
+  const IonicInitialStateParameters &get_initial_X() const {
+    return initial_X_parameters;
+  }
 
-    // Directional stress distribution parameters
-    DirectionalDistributionParameters directional_distribution;
+  /// Get the parameters for the gating variables.
+  const IonicInitialStateParameters &get_initial_Xg() const {
+    return initial_Xg_parameters;
+  }
 
-    bool value_set = false;
+  /// Name of the XML element for this object.
+  const std::string xml_element_name;
+
+  /// Get the value of a scalar parameter by label.
+  double get_scalar(const std::string &label) const {
+    return parameters.at(label).value();
+  }
+
+  /// Set the value of a scalar parameter by label.
+  void set_scalar(const std::string &label, double value) {
+    auto parameter = parameters.find(label);
+    svmp::check<svmp::FE::InvalidArgumentException>(
+        parameter != parameters.end(),
+        "Ionic model parameter '" + label + "' not found.");
+
+    parameter->second.value_ = value;
+    parameter->second.value_set_ = true;
+    value_set = true;
+  }
+
+  /// Get the value of a vector parameter by label.
+  Vector<double> get_vector(const std::string &label) const {
+    auto param_value = vector_parameters.at(label).value();
+
+    Vector<double> param_vec(param_value.size());
+    for (size_t i = 0; i < param_value.size(); ++i)
+      param_vec[i] = param_value[i];
+
+    return param_vec;
+  }
+
+protected:
+  /// Add a new parameter to this object.
+  void add_parameter(const std::string &label, double default_value,
+                     bool required) {
+    set_parameter(label, default_value, required, parameters[label]);
+  }
+
+  /// Add a new vector parameter to this object.
+  void add_parameter(const std::string &label,
+                     std::initializer_list<double> default_value,
+                     bool required) {
+    set_parameter(label, default_value, required, vector_parameters[label]);
+  }
+
+  /// Parameters for the state variables.
+  IonicInitialStateParameters initial_X_parameters;
+
+  /// Parameters for the gating variables.
+  IonicInitialStateParameters initial_Xg_parameters;
+
+  /// Other parameters (i.e. other than initial conditions) are stored in a map
+  /// as key-parameter pairs. Derived classes should add parameters to this map
+  /// in their constructors by calling add_parameter.
+  std::map<std::string, Parameter<double>> parameters;
+
+  /// Vector parameters are stored in a map as key-parameter pairs.
+  std::map<std::string, VectorParameter<double>> vector_parameters;
+
+  /// Flag indicating whether the values of the parameters stored in this
+  /// object have been set.
+  bool value_set = false;
 };
 
-/// @brief Stores parameters for the 'Gating_variables' XML element
-/// under TTP_initial_conditions.
-class TTPGatingVariablesParameters : public ParameterLists
-{
-  public:
-    TTPGatingVariablesParameters();
+/// @brief Parameters for a generic active stress model.
+///
+/// This class is meant to be inherited from to implement parameters for
+/// specific active stress models. Derived classes will mostly have to call
+/// add_parameter in their constructor to define the model-specific parameters.
+///
+/// In the XML file, this class, and the classes derived from it, correspond to
+/// the element <Model_name> within the <Active_stress> element, where
+/// Model_name is the name of a concrete active stress model.
+class ActiveStressModelParameters : public ParameterLists {
+public:
+  /// Constructor.
+  ActiveStressModelParameters(const std::string &xml_element_name_);
 
-    static const std::string xml_element_name_;
+  /// Return whether the parameters represented by this object were defined.
+  bool defined() const { return value_set; }
 
-    bool defined() const { return value_set; };
-    void print_parameters();
-    void set_values(tinyxml2::XMLElement* xml_elem);
+  /// Print the value of parameters.
+  void print_parameters() const;
 
-    Parameter<double> x_r1_rectifier;
-    Parameter<double> x_r2_rectifier;
-    Parameter<double> x_s_rectifier;
+  /// Set the values of parameters in this object from an XML element.
+  void set_values(const tinyxml2::XMLElement *xml_elem);
 
-    Parameter<double> m_fast_Na;
-    Parameter<double> h_fast_Na;
-    Parameter<double> j_fast_Na;
+  /// Name of the XML element for this object.
+  const std::string xml_element_name;
 
-    Parameter<double> d_slow_in;
-    Parameter<double> f_slow_in;
-    Parameter<double> f2_slow_in;
-    Parameter<double> fcass_slow_in;
+  /// Get the value of a parameter by label.
+  double get_scalar(const std::string &label) const {
+    return double_parameters.at(label).value();
+  }
 
-    Parameter<double> s_out;
-    Parameter<double> r_out;
+  /// Set the value of a scalar parameter by label.
+  void set_scalar(const std::string &label, double value) {
+    auto parameter = double_parameters.find(label);
+    svmp::check<svmp::FE::InvalidArgumentException>(
+        parameter != double_parameters.end(),
+        "Active stress model parameter '" + label + "' not found.");
 
-    bool value_set = false;
+    parameter->second.value_ = value;
+    parameter->second.value_set_ = true;
+    value_set = true;
+  }
+
+  /// Get the value of a string parameter by label.
+  std::string get_string(const std::string &label) const {
+    return string_parameters.at(label).value();
+  }
+
+  /// Get the value of a bool parameter by label.
+  bool get_bool(const std::string &label) const {
+    return bool_parameters.at(label).value();
+  }
+
+protected:
+  /// Add a new parameter to this object.
+  void add_parameter(const std::string &label, double default_value,
+                     bool required) {
+    set_parameter(label, default_value, required, double_parameters[label]);
+  }
+
+  /// Add a new parameter to this object.
+  void add_parameter(const std::string &label, const std::string &default_value,
+                     bool required) {
+    set_parameter(label, default_value, required, string_parameters[label]);
+  }
+
+  /// Add a new parameter to this object.
+  void add_parameter(const std::string &label, bool default_value,
+                     bool required) {
+    set_parameter(label, default_value, required, bool_parameters[label]);
+  }
+
+  /// Parameters are stored in a map as key-parameter pairs. Derived classes
+  /// should add parameters to this map in their constructors by calling
+  /// add_parameter.
+  /// @{
+
+  /// Double-valued parameters.
+  std::map<std::string, Parameter<double>> double_parameters;
+
+  /// String-valued parameters.
+  std::map<std::string, Parameter<std::string>> string_parameters;
+
+  /// Bool-valued parameters.
+  std::map<std::string, Parameter<bool>> bool_parameters;
+
+  /// Flag indicating whether the values of the parameters stored in this
+  /// object have been set.
+  bool value_set = false;
 };
 
-/// @brief Stores parameters for the 'Initial_states' XML element
-/// under TTP_initial_conditions.
-class TTPInitialStatesParameters : public ParameterLists
-{
-  public:
-    TTPInitialStatesParameters();
+/// @brief Parameters for active stress models.
+///
+/// This class stores all the parameters related to active stress, including
+/// e.g. the name of the specific selected model. The parameters specific to an
+/// individual model are managed by the class @ref ActiveStressModelParameters,
+/// of which this class owns an instance for every registered model.
+///
+/// In the XML file, this class corresponds to the <Active_stress> element.
+class ActiveStressParameters : public ParameterLists {
+public:
+  /// Constructor.
+  ActiveStressParameters();
 
-    static const std::string xml_element_name_;
+  /// Return whether the parameters represented by this object were defined.
+  bool defined() const { return value_set; }
 
-    bool defined() const { return value_set; };
-    void print_parameters();
-    void set_values(tinyxml2::XMLElement* xml_elem);
+  /// Print the value of parameters.
+  void print_parameters() const;
 
-    Parameter<double> V;
-    Parameter<double> K_i;
-    Parameter<double> Na_i;
-    Parameter<double> Ca_i;
-    Parameter<double> Ca_ss;
-    Parameter<double> Ca_sr;
-    Parameter<double> R_bar;
+  /// Set the values of parameters in this object from an XML element.
+  void set_values(const tinyxml2::XMLElement *xml_elem);
 
-    bool value_set = false;
-};
+  /// Get the name of the selected model. Throws an exception if it has not been
+  /// set.
+  std::string get_model_name() const;
 
-/// @brief Stores parameters for the 'TTP_initial_conditions' XML element
-/// under Domain.
-class TTPInitialConditionsParameters : public ParameterLists
-{
-  public:
-    TTPInitialConditionsParameters();
+  /// Get the active tension coefficient along fibers.
+  double get_eta_f() const;
 
-    static const std::string xml_element_name_;
+  /// Get the active tension coefficient along sheets.
+  double get_eta_s() const;
 
-    bool defined() const { return value_set; };
-    void print_parameters();
-    void set_values(tinyxml2::XMLElement* xml_elem);
+  /// Get the active tension coefficient along sheet normals.
+  double get_eta_n() const;
 
-    TTPInitialStatesParameters initial_states;
-    TTPGatingVariablesParameters gating_variables;
+  /// Get whether the state of the active stress model is updated within the
+  /// nonlinear iterations of the mechanics problem.
+  bool get_implicit_state_coupling() const;
 
-    bool value_set = false;
+  /// Get the factor applied to calcium before it is passed to the model.
+  double get_calcium_scaling_factor() const;
+
+  /// Get whether the fiber stretch rate passed to the model is set to zero.
+  bool get_disable_force_strain_rate_feedback() const;
+
+  /// Get the parameters for a given active stress model.
+  const ActiveStressModelParameters &
+  get_parameters(const std::string &model_name) const;
+
+  /// Name of the XML element for this object.
+  static const std::string xml_element_name;
+
+protected:
+  /// Parameter for the model name.
+  Parameter<std::string> model_name;
+
+  /// Parameter selecting whether the state of the active stress model is
+  /// updated within the nonlinear iterations of the mechanics problem.
+  Parameter<bool> implicit_state_coupling;
+
+  /// Parameter for the factor applied to calcium before it is passed to the
+  /// model.
+  Parameter<double> calcium_scaling_factor;
+
+  /// Parameter selecting whether the fiber stretch rate passed to the model is
+  /// set to zero, disabling the force-strain-rate feedback.
+  Parameter<bool> disable_force_strain_rate_feedback;
+
+  /// Parameters for the directional distribution of active tension.
+  DirectionalDistributionParameters directional_distribution;
+
+  /// Active stress model parameters. Keys are the model names, as registered
+  /// in the @ref ActiveStressModelFactory.
+  std::map<std::string, std::unique_ptr<ActiveStressModelParameters>>
+      active_stress_models;
+
+  /// Flag indicating whether the values of the parameters stored in this
+  /// object have been set.
+  bool value_set = false;
 };
 
 /// @brief The DomainParameters class stores parameters for the XML
@@ -1310,17 +1665,22 @@ class DomainParameters : public ParameterLists
 
     // Parameters for sub-elements under the Domain element.
     ConstitutiveModelParameters constitutive_model;
-    FiberReinforcementStressParameters fiber_reinforcement_stress;
-    StimulusParameters stimulus;
+    /// @todo This uses `unique_ptr` unlike most similar containers because
+    /// `ParameterLists::params_map` stores pointers to members of each object.
+    /// Revisit this when the `Parameters` classes are refactored.
+    std::vector<std::unique_ptr<StimulusParameters>> stimuli;
     FluidViscosityParameters fluid_viscosity;
     SolidViscosityParameters solid_viscosity;
-    TTPInitialConditionsParameters ttp_initial_conditions;
+    ActiveStressParameters active_stress;
+
+    /// Ionic model parameters. Keys are the model names, as registered in the
+    /// @ref IonicModelFactory.
+    std::map<std::string, std::unique_ptr<IonicModelParameters>> ionic_models;
 
     // Attributes.
     Parameter<std::string> id;
 
     Parameter<double> absolute_tolerance;
-    VectorParameter<double> anisotropic_conductivity;
     Parameter<double> backflow_stabilization_coefficient;
 
     Parameter<double> conductivity;
@@ -1341,21 +1701,23 @@ class DomainParameters : public ParameterLists
     Parameter<double> force_z;
 
     Parameter<std::string> include_xml;
+
+    /// Conductivities for CEP diffusion:
+    /// @f[
+    ///   D = D_\mathrm{iso}\, I
+    ///     + D_f\, f\otimes f
+    ///     + D_s\, s\otimes s
+    ///     + D_n\, n\otimes n.
+    /// @f]
     Parameter<double> isotropic_conductivity;
+    Parameter<double> fiber_conductivity;
+    Parameter<double> sheet_conductivity;
+    Parameter<double> sheet_normal_conductivity;
 
     Parameter<double> mass_damping;
     Parameter<int> maximum_iterations;
     Parameter<double> momentum_stabilization_coefficient;
     Parameter<std::string> myocardial_zone;
-
-    Parameter<double> G_Na;
-    Parameter<double> G_CaL;
-    Parameter<double> G_Kr;
-    Parameter<double> G_Ks;
-    Parameter<double> G_to;
-
-    Parameter<double> tau_fi;
-    Parameter<double> tau_si;
 
     Parameter<std::string> ode_solver;
     Parameter<double> penalty_parameter;
@@ -1367,8 +1729,13 @@ class DomainParameters : public ParameterLists
     Parameter<double> source_term;
     Parameter<double> time_step_for_integration;
     
-    // Inverse of Darcy permeability. Default value of 0.0 for Navier-Stokes and non-zero for Navier-Stokes-Brinkman
-    Parameter<double> inverse_darcy_permeability;
+    Parameter<double> darcy_permeability;
+    Parameter<double> darcy_compressibility;
+    Parameter<double> darcy_fluid_viscosity;
+
+    // Inverse permeability K^{-1} used in the Brinkman drag term
+    // mu K^{-1} u. A value of zero disables Brinkman drag.
+    Parameter<double> brinkman_inverse_permeability;
 };
 
 /// @brief The RemesherParameters class stores parameters for the 
@@ -1432,6 +1799,95 @@ class ContactParameters : public ParameterLists
     Parameter<double> penalty_constant;
 };
 
+//----------------------
+// LineSearchParameters
+//----------------------
+/// @brief Parameters of the line search shortening the increments of the
+/// nonlinear iterations of an equation.
+///
+/// The line search is enabled by the presence of the XML element and disabled
+/// by its absence.
+///
+/// XML element: \code {.xml}
+/// <Line_search>
+///   <Minimum_decrease> 1.0e-4 </Minimum_decrease>
+///   <Step_reduction_factor> 0.5 </Step_reduction_factor>
+///   <Minimum_step_length> 0.015625 </Minimum_step_length>
+///   <Verbose> false </Verbose>
+/// </Line_search>
+/// \endcode
+//
+class LineSearchParameters : public ParameterLists
+{
+  public:
+    LineSearchParameters();
+
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+    void print_parameters();
+
+    /// @brief Decrease of the residual norm that a step length must achieve to
+    /// be accepted, as a fraction of the norm it starts from per unit step
+    /// length. Any value small enough accepts every step that decreases the
+    /// residual.
+    Parameter<double> minimum_decrease;
+
+    /// @brief Factor by which a rejected step length is multiplied.
+    Parameter<double> step_reduction_factor;
+
+    /// @brief Shortest step length that is tried. It is applied without being
+    /// measured, since there is no shorter one to fall back on.
+    Parameter<double> minimum_step_length;
+
+    /// @brief Report the step lengths that are rejected and accepted.
+    Parameter<bool> verbose;
+
+    bool value_set = false;
+};
+
+//----------------------------
+// AdaptiveTimeStepParameters
+//----------------------------
+/// @brief Parameters of the adaptive time step of a simulation.
+///
+/// The time step is adapted between steps when the XML element is present
+/// and fixed when it is absent. Within it, Maximum_time_step has to be given;
+/// Minimum_time_step and Maximum_growth_factor are optional.
+///
+/// XML element: \code {.xml}
+/// <Adaptive_time_step>
+///   <Maximum_time_step> 100.0 </Maximum_time_step>
+///   <Minimum_time_step> 1.0e-4 </Minimum_time_step>
+///   <Maximum_growth_factor> 10.0 </Maximum_growth_factor>
+/// </Adaptive_time_step>
+/// \endcode
+//
+class AdaptiveTimeStepParameters : public ParameterLists
+{
+  public:
+    AdaptiveTimeStepParameters();
+
+    static const std::string xml_element_name_;
+
+    bool defined() const { return value_set; };
+    void set_values(tinyxml2::XMLElement* xml_elem);
+    void print_parameters();
+
+    /// @brief Largest time step the adaptation may reach.
+    Parameter<double> maximum_time_step;
+
+    /// @brief Smallest time step the adaptation may reach.
+    Parameter<double> minimum_time_step;
+
+    /// @brief Largest ratio of a time step to the one before it. Does not
+    /// limit shrinking.
+    Parameter<double> maximum_growth_factor;
+
+    bool value_set = false;
+};
+
 /// @brief The EquationParameters class stores parameters for the 'Add_equation'
 /// XML element used to specify an equation to be solved (e.g. fluid).
 ///
@@ -1477,6 +1933,7 @@ class EquationParameters : public ParameterLists
     Parameter<double> penalty_parameter;
     Parameter<double> poisson_ratio;
     Parameter<bool> prestress;
+    Parameter<bool> prestrain;
 
     Parameter<double> source_term;
     Parameter<double> tolerance;
@@ -1489,25 +1946,25 @@ class EquationParameters : public ParameterLists
     // and only then is the mesh equation solved.
     Parameter<bool> explicit_geometric_coupling;
 
-    // Inverse of Darcy permeability. Default value of 0.0 for Navier-Stokes and non-zero for Navier-Stokes-Brinkman
-    Parameter<double> inverse_darcy_permeability;
-
     // Sub-element parameters.
     //
     std::vector<BodyForceParameters*> body_forces;
 
     std::vector<BoundaryConditionParameters*> boundary_conditions;
 
-    CoupleCplBCParameters couple_to_cplBC;
     CoupleGenBCParameters couple_to_genBC;
 
     svZeroDSolverInterfaceParameters svzerodsolver_interface_parameters;
+
+    svOneDSolverInterfaceParameters svonedsolver_interface_parameters;
 
     DomainParameters* default_domain = nullptr;
 
     std::vector<DomainParameters*> domains;
 
     LinearSolverParameters linear_solver;
+
+    LineSearchParameters line_search;
 
     std::vector<OutputParameters*> outputs;
 
@@ -1556,12 +2013,15 @@ class GeneralSimulationParameters : public ParameterLists
 
     std::string xml_element_name;
 
+    AdaptiveTimeStepParameters adaptive_time_step;
+
     Parameter<bool> check_ien_order;
     Parameter<bool> continue_previous_simulation;
     Parameter<bool> convert_bin_to_vtk_format;
     Parameter<bool> debug;
     Parameter<bool> overwrite_restart_file;
     Parameter<bool> save_averaged_results;
+    Parameter<bool> save_domain_id_in_every_file;
     Parameter<bool> save_results_to_vtk_format;
     Parameter<bool> simulation_requires_remeshing;
     Parameter<bool> start_averaging_from_zero;
@@ -1570,6 +2030,7 @@ class GeneralSimulationParameters : public ParameterLists
 
     Parameter<double> spectral_radius_of_infinite_time_step;
     Parameter<double> time_step_size;
+    Parameter<double> initial_homogeneous_pressure;
 
     Parameter<std::string> include_xml;
     Parameter<int> increment_in_saving_restart_files;
@@ -1651,10 +2112,12 @@ class MeshParameters : public ParameterLists
     Parameter<int> domain_id;
     Parameter<std::string> domain_file_path;
 
-    VectorParameter<std::string> fiber_direction_file_paths;
-    //Parameter<std::string> fiber_direction_file_path;
-    std::vector<VectorParameter<double>> fiber_directions;
-    //VectorParameter<double> fiber_direction;
+    // Constant fiber directions from <Fiber_direction_constant>.
+    std::vector<VectorParameter<double>> fiber_direction_constant;
+    // Fiber VTU paths from <Fiber_direction_from_file_points>.
+    VectorParameter<std::string> fiber_direction_file_paths_points;
+    // Fiber VTU paths from <Fiber_direction_from_file_cells>.
+    VectorParameter<std::string> fiber_direction_file_paths_cells;
 
     Parameter<std::string> include_xml;
     Parameter<std::string> initial_displacements_file_path;
@@ -1665,6 +2128,7 @@ class MeshParameters : public ParameterLists
     Parameter<std::string> mesh_file_path;
     Parameter<double> mesh_scale_factor;
     Parameter<std::string> prestress_file_path;
+    Parameter<std::string> prestrain_file_path;
 
     Parameter<bool> set_mesh_as_fibers;
     Parameter<bool> set_mesh_as_shell;
@@ -1758,10 +2222,11 @@ class URISMeshParameters : public ParameterLists
     Parameter<double> thickness; // Thickness of the valve
     Parameter<double> close_thickness; // Thickness of the valve when it is closed
     Parameter<double> resistance; // Resistance of the valve
-    Parameter<double> resistance_close; // Resistance of the valve when it is closed
     Parameter<bool> valve_starts_as_closed; // Whether the valve starts as closed
+    Parameter<bool> invert_normal; // Whether to invert the valve surface normal vector
     Parameter<std::string> positive_flow_normal_file_path; // File path for the positive flow normal
-
+    Parameter<std::string> scaffold_file_path; // File path for the valve scaffold mesh
+    Parameter<bool> include_uris_velocity; // Whether to include the RIS velocity
 };
 
 

@@ -5,9 +5,8 @@
 
 #include "distribute.h"
 
-#include "all_fun.h"
-#include "CepModTtp.h"
 #include "ComMod.h"
+#include "all_fun.h"
 #include "consts.h"
 #include "nn.h"
 #include "utils.h"
@@ -16,8 +15,11 @@
 
 #include "mpi.h"
 
+#include <algorithm>
 #include <iostream>
 #include <math.h>
+
+#include "electrophysiology/IonicModel.h"
 
 extern "C" {
 
@@ -319,6 +321,7 @@ void distribute(Simulation* simulation)
 
     cm.bcast(cm_mod, &com_mod.saveATS);
     cm.bcast(cm_mod, &com_mod.saveAve);
+    cm.bcast(cm_mod, &com_mod.alwaysSaveDomainID);
     cm.bcast(cm_mod, &com_mod.saveVTK);
     cm.bcast(cm_mod, &com_mod.bin2VTK);
 
@@ -330,13 +333,16 @@ void distribute(Simulation* simulation)
     cm.bcast(cm_mod, &com_mod.nEq);
     cm.bcast(cm_mod, &com_mod.dt);
     cm.bcast(cm_mod, &com_mod.precompDt);
+    cm.bcast(cm_mod, &com_mod.have_initial_homogeneous_pressure);
+    cm.bcast(cm_mod, &com_mod.initial_homogeneous_pressure);
 
     cm.bcast(cm_mod, &com_mod.zeroAve);
     cm.bcast(cm_mod, &com_mod.cmmInit);
     cm.bcast(cm_mod, &com_mod.cmmVarWall);
 
     cm.bcast(cm_mod, &com_mod.shlEq);
-    cm.bcast(cm_mod, &com_mod.pstEq);
+    cm.bcast(cm_mod, &com_mod.compute_prestress);
+    cm.bcast(cm_mod, &com_mod.compute_prestrain);
     cm.bcast(cm_mod, &com_mod.sstEq);
 
     cm.bcast(cm_mod, &simulation->cep_mod.cepEq);
@@ -344,9 +350,8 @@ void distribute(Simulation* simulation)
     cm.bcast(cm_mod, &com_mod.ris0DFlag);
     cm.bcast(cm_mod, &com_mod.urisFlag);
     cm.bcast(cm_mod, &com_mod.urisActFlag);
-    cm.bcast(cm_mod, &com_mod.urisRes);
-    cm.bcast(cm_mod, &com_mod.urisResClose);
     cm.bcast(cm_mod, &com_mod.usePrecomp);
+    cm.bcast(cm_mod, &com_mod.precompPeriodic);
     if (com_mod.rmsh.isReqd) {
       auto& rmsh = com_mod.rmsh;
       cm.bcast_enum(cm_mod, &rmsh.method);
@@ -551,23 +556,32 @@ void distribute(Simulation* simulation)
   cm.bcast_enum(cm_mod, &cplBC.schm);
   cm.bcast(cm_mod, &cplBC.useGenBC);
   cm.bcast(cm_mod, &cplBC.useSvZeroD);
+  cm.bcast(cm_mod, &cplBC.useSvOneD);
+  cm.bcast(cm_mod, &cplBC.finite_difference_absolute_perturbation);
+  cm.bcast(cm_mod, &cplBC.finite_difference_relative_perturbation);
 
-  if (cplBC.useGenBC) {   
+  if (cplBC.useGenBC) {
     if (cm.slv(cm_mod)) {   
       cplBC.nX = 0;
       cplBC.xo.resize(cplBC.nX);
     }
+  }
 
-  } else if (cplBC.useSvZeroD) {   
-    if (cm.slv(cm_mod)) {   
-      cplBC.nX = 0;
-      cplBC.xo.resize(cplBC.nX);
-    }
+  if (cplBC.useSvOneD) {
+    // Broadcast the svOneD solver interface data so that ALL ranks can call
+    // init_svOneD / calc_svOneD (which use MPI_Bcast collectives that require
+    // every rank to participate). Without this, slave processes have
+    // has_data = false and throw immediately inside init_svOneD.
+    cm.bcast(cm_mod, &cplBC.svOneD_solver_interface.has_data);
+    cm.bcast(cm_mod, cplBC.svOneD_solver_interface.solver_library);
+  }
 
-  } else { 
+  if (!cplBC.useGenBC) {
+    // Broadcast nX and xo: when RCR faces coexist with svZeroD/svOneD, nX > 0
+    // and xo must be distributed to all slave processes so rcr_init works correctly.
     cm.bcast(cm_mod, &cplBC.nX);
     if (cplBC.xo.size() == 0) {
-       cplBC.xo.resize(cplBC.nX);
+      cplBC.xo.resize(cplBC.nX);
     }
     if (cplBC.nX != 0) {
       cm.bcast(cm_mod, cplBC.xo);
@@ -644,44 +658,10 @@ void dist_bc(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, bcType& lBc
   }
 
   // Communicating time-dependent BC data
-  //
-  // lBc.gt is declare ALLOCATABLE in MOD.f but we don't
-  // want to use pointers so use the define() method
-  // to check if it has data define.
-  //
-  bool flag = lBc.gt.defined(); 
-  cm.bcast(cm_mod, &flag);
-
-  if (flag) {
-    if (is_slave) {
-      // [NOTE] This is allocated in ComMod.
-      //lBc.gt = new fcType;
-    }
-
-    cm.bcast(cm_mod, &lBc.gt.lrmp);
-    cm.bcast(cm_mod, &lBc.gt.d);
-    cm.bcast(cm_mod, &lBc.gt.n);
-
-    int j = lBc.gt.d;
-    int i = lBc.gt.n;
-
-    if (is_slave) { 
-      lBc.gt.qi.resize(j);
-      lBc.gt.qs.resize(j);
-      lBc.gt.r.resize(j,i);
-      lBc.gt.i.resize(j,i);
-    }
-
-    cm.bcast(cm_mod, &lBc.gt.ti);
-    cm.bcast(cm_mod, &lBc.gt.T);
-    cm.bcast(cm_mod, lBc.gt.qi);
-    cm.bcast(cm_mod, lBc.gt.qs);
-    cm.bcast(cm_mod, lBc.gt.r);
-    cm.bcast(cm_mod, lBc.gt.i);
-  }
+  lBc.gt.distribute(cm_mod, cm);
 
   // Communicating moving BC data
-  flag = lBc.gm.defined();
+  bool flag = lBc.gm.defined();
   cm.bcast(cm_mod, &flag);
   
   if (flag) {
@@ -781,6 +761,12 @@ void dist_bc(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, bcType& lBc
 
   if (has_robin_bc) {
     lBc.robin_bc.distribute(com_mod, cm_mod, cm, com_mod.msh[lBc.iM].fa[lBc.iFa]);
+  }
+
+  // Communicating Coupled BC
+  //
+  if (utils::btest(lBc.bType, static_cast<int>(BoundaryConditionType::bType_Coupled))) {
+    lBc.coupled_bc.distribute(com_mod, cm_mod, cm, com_mod.msh[lBc.iM].fa[lBc.iFa]);
   }
 
 
@@ -911,31 +897,7 @@ void dist_bf(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, bfType& lBf
   }
 
   //  Communicating time-dependent BF data
-  flag = lBf.bt.defined();
-  cm.bcast(cm_mod, &flag);
-  if (flag) {
-    if (is_slave) {
-      //ALLOCATE(lBf.bt)
-    }
-    cm.bcast(cm_mod, &lBf.bt.lrmp);
-    cm.bcast(cm_mod, &lBf.bt.d);
-    cm.bcast(cm_mod, &lBf.bt.n);
-
-    if (is_slave) {
-      int j = lBf.bt.d;
-      int i = lBf.bt.n;
-      lBf.bt.qi.resize(j);
-      lBf.bt.qs.resize(j);
-      lBf.bt.r.resize(j,i);
-      lBf.bt.i.resize(j,i);
-    }
-    cm.bcast(cm_mod, &lBf.bt.ti);
-    cm.bcast(cm_mod, &lBf.bt.T);
-    cm.bcast(cm_mod, lBf.bt.qi);
-    cm.bcast(cm_mod, lBf.bt.qs);
-    cm.bcast(cm_mod, lBf.bt.r);
-    cm.bcast(cm_mod, lBf.bt.i);
-  }
+  lBf.bt.distribute(cm_mod, cm);
 
   // Communicating moving BF data
   //
@@ -1170,10 +1132,41 @@ void dist_uris(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm) {
     cm.bcast(cm_mod, &uris[iUris].sdf_default);
     cm.bcast(cm_mod, &uris[iUris].sdf_deps);
     cm.bcast(cm_mod, &uris[iUris].sdf_deps_close);
+    cm.bcast(cm_mod, &uris[iUris].resistance);
     cm.bcast(cm_mod, &uris[iUris].clsFlg);
+    cm.bcast(cm_mod, &uris[iUris].invert_normal);
+    cm.bcast(cm_mod, &uris[iUris].sdf_computed);
+    cm.bcast(cm_mod, &uris[iUris].scaffold_udf_computed);
+    cm.bcast(cm_mod, &uris[iUris].include_uris_velocity);
     cm.bcast(cm_mod, &uris[iUris].cnt);
     cm.bcast(cm_mod, &uris[iUris].scF);
     cm.bcast(cm_mod, uris[iUris].nrm);
+
+    cm.bcast(cm_mod, &uris[iUris].scaffold_flag);
+    if (uris[iUris].scaffold_flag) {
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.lShl);
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.nEl);
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.gnEl);
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.eNoN);
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.nNo);
+      cm.bcast(cm_mod, &uris[iUris].scaffold_msh.gnNo);
+    }
+  }
+
+  if (cm.slv(cm_mod)) {
+    for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
+      if (uris[iUris].scaffold_flag) {
+        uris[iUris].scaffold_msh.x.resize(com_mod.nsd, uris[iUris].scaffold_msh.gnNo);
+        uris[iUris].scaffold_msh.IEN.resize(uris[iUris].scaffold_msh.eNoN, uris[iUris].scaffold_msh.gnEl);
+      }
+    }
+  }
+
+  for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
+    if (uris[iUris].scaffold_flag) {
+      cm.bcast(cm_mod, uris[iUris].scaffold_msh.x);
+      cm.bcast(cm_mod, uris[iUris].scaffold_msh.IEN);
+    }
   }
 
   std::vector<Vector<int>> lM_gN_flat(com_mod.nUris);
@@ -1292,8 +1285,8 @@ void dist_uris(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm) {
   int n;
   if (cm.mas(cm_mod)) {
     for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
-      OpenN(iUris) = uris[iUris].DxOpen.nrows();
-      CloseN(iUris) = uris[iUris].DxClose.nrows();
+      OpenN(iUris) = uris[iUris].DxOpen.nslices();
+      CloseN(iUris) = uris[iUris].DxClose.nslices();
       DxOpenFlatSize(iUris) = uris[iUris].DxOpen.size();
       DxCloseFlatSize(iUris) = uris[iUris].DxClose.size();
       DxOpenFlat[iUris].resize(DxOpenFlatSize(iUris));
@@ -1326,12 +1319,16 @@ void dist_uris(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm) {
 
   if (cm.slv(cm_mod)) {
     for (int iUris = 0; iUris < com_mod.nUris; iUris++) {
-      uris[iUris].DxOpen.resize(OpenN(iUris), com_mod.nsd, uris[iUris].tnNo);
-      uris[iUris].DxClose.resize(CloseN(iUris), com_mod.nsd, uris[iUris].tnNo);
+      uris[iUris].DxOpen.resize(com_mod.nsd, uris[iUris].tnNo, OpenN(iUris));
+      uris[iUris].DxClose.resize(com_mod.nsd, uris[iUris].tnNo, CloseN(iUris));
       uris[iUris].x.resize(com_mod.nsd, uris[iUris].tnNo);
       uris[iUris].Yd.resize(com_mod.nsd, uris[iUris].tnNo);
       DxOpenFlat[iUris].resize(DxOpenFlatSize(iUris));
       DxCloseFlat[iUris].resize(DxCloseFlatSize(iUris));
+      if (uris[iUris].include_uris_velocity) {
+        uris[iUris].x_prev.resize(com_mod.nsd, uris[iUris].tnNo);
+        uris[iUris].valve_velocity.resize(com_mod.nsd, uris[iUris].tnNo);
+      }
     }
   }
 
@@ -1340,6 +1337,10 @@ void dist_uris(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm) {
     cm.bcast(cm_mod, uris[iUris].Yd);
     cm.bcast(cm_mod, DxOpenFlat[iUris]);
     cm.bcast(cm_mod, DxCloseFlat[iUris]);
+    if (uris[iUris].include_uris_velocity) {
+      cm.bcast(cm_mod, uris[iUris].x_prev);
+      cm.bcast(cm_mod, uris[iUris].valve_velocity);
+    }
   }
 
   if (cm.slv(cm_mod)) {
@@ -1389,15 +1390,10 @@ void dist_uris_msh(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, mshTy
   cm.bcast(cm_mod, &lM.gnNo);
   cm.bcast(cm_mod, &lM.nFa);
   cm.bcast(cm_mod, &lM.nFs);
-  cm.bcast(cm_mod, &lM.nFn);
   cm.bcast(cm_mod, &lM.nG);
   cm.bcast(cm_mod, &lM.vtkType);
   cm.bcast(cm_mod, &lM.scF);
   cm.bcast(cm_mod, &lM.dx);
-  // cm.bcast(cm_mod, &lM.fib.nFn);
-  // cm.bcast(cm_mod, &lM.fib.locNd);
-  // cm.bcast(cm_mod, &lM.fib.locEl);
-  // cm.bcast(cm_mod, &lM.fib.locGP);
 
   if (cm.slv(cm_mod)) { 
     lM.nNo = lM.gnNo;
@@ -1407,19 +1403,12 @@ void dist_uris_msh(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, mshTy
     lM.IEN.resize(lM.eNoN, lM.nEl);
     lM.fa.resize(lM.nFa);
     nn::select_ele(com_mod, lM);
-    // if (lM.fib.locNd) {lM.fib.fN.resize(nsd*lM.fib.nFn, 1, lM.nNo);}
-    // if (lM.fib.locEl) {lM.fib.fN.resize(nsd*lM.fib.nFn, 1, lM.nEl);}
-    // if (lM.fib.locGP) {lM.fib.fN.resize(nsd*lM.fib.nFn, lM.nG, lM.nEl);}
   }
   
   // // [HZ] Broadcasting here causes problem, similar reason to the RIS map list
   // cm.bcast(cm_mod, lM.gN);
   // cm.bcast(cm_mod, lM.lN);
   // cm.bcast(cm_mod, lM.IEN);
-
-  // if (lM.fib.locNd || lM.fib.locEl || lM.fib.locGP) {
-  //   cm.bcast(com_mod, &lM.fib.fN)
-  // }
 
   if (lM.eType == ElementType::NRB) {
     cm.bcast(cm_mod, &lM.nSl);
@@ -1472,8 +1461,13 @@ void dist_eq(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, const std::
   cm.bcast(cm_mod, &lEq.useTLS);
   cm.bcast(cm_mod, &lEq.assmTLS);
   cm.bcast(cm_mod, &lEq.expl_geom_cpl);
+  cm.bcast(cm_mod, &lEq.line_search_enabled);
+  cm.bcast(cm_mod, &lEq.line_search_minimum_decrease);
+  cm.bcast(cm_mod, &lEq.line_search_step_reduction_factor);
+  cm.bcast(cm_mod, &lEq.line_search_minimum_step_length);
+  cm.bcast(cm_mod, &lEq.line_search_verbose);
 
-  #ifdef dist_eq
+#ifdef dist_eq
   dmsg << "lEq.nOutput: " << lEq.nOutput;
   dmsg << "lEq.nDmn: " << lEq.nDmn;
   dmsg << "lEq.phys: " << lEq.phys;
@@ -1534,38 +1528,64 @@ void dist_eq(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, const std::
     if (dmn.phys == EquationType::phys_CEP) {
       auto& cep = dmn.cep;
       cm.bcast_enum(cm_mod, &cep.cepType);
+
+      // All ranks but the master need to allocate the ionic model instance.
+      if (!cm.mas(cm_mod)) {
+        cep.ionic_model =
+            IonicModelFactory::create(cep_model_type_to_name.at(cep.cepType));
+      }
+
       cm.bcast(cm_mod, &cep.nX);
       cm.bcast(cm_mod, &cep.nG);
-      cm.bcast(cm_mod, &cep.nFn);
       cm.bcast(cm_mod, &cep.imyo);
       cm.bcast(cm_mod, &cep.dt);
       cm.bcast(cm_mod, &cep.Ksac);
       cm.bcast(cm_mod, &cep.Diso);
 
+      int n_cond = cep.D.size();
+      cm.bcast(cm_mod, &n_cond);
       if (cm.slv(cm_mod)) {
-        cep.Dani.resize(cep.nFn);
-      } 
+        cep.D.resize(n_cond);
+      }
+      if (n_cond != 0) {
+        cm.bcast(cm_mod, cep.D);
+      }
 
-      cm.bcast(cm_mod, cep.Dani);
-      cm.bcast(cm_mod, &cep.Istim.Ts);
-      cm.bcast(cm_mod, &cep.Istim.Td);
-      cm.bcast(cm_mod, &cep.Istim.CL);
-      cm.bcast(cm_mod, &cep.Istim.A);
+      int n_stim = cep.Istim.size();
+      cm.bcast(cm_mod, &n_stim);
+
+      if (cm.slv(cm_mod)) {
+        cep.Istim.resize(n_stim);
+      }
+
+      for (auto& stim : cep.Istim) {
+        stim.distribute(cm_mod, cm);
+      }
+
       cm.bcast_enum(cm_mod, &cep.odes.tIntType);
 
-      if (cep.odes.tIntType == TimeIntegratioType::CN2) {
+      if (cep.odes.tIntType == TimeIntegrationType::CN2) {
         cm.bcast(cm_mod, &cep.odes.maxItr);
         cm.bcast(cm_mod, &cep.odes.absTol);
         cm.bcast(cm_mod, &cep.odes.relTol);
       }
 
-      // Broadcast domain-specific model parameters
-      cep.ttp.distribute_conductance(cm_mod, cm);
-      cep.ttp.distribute_initial_state(cm_mod, cm);
+      cep.ionic_model->distribute_parameters(cm_mod, cm);
+    }
 
-      cm.bcast(cm_mod, cep.bo.tau_si);
-      cm.bcast(cm_mod, cep.bo.tau_fi);
-    } 
+    if (supports_active_stress(lEq.dmn[iDmn].phys)) {
+      cm.bcast(cm_mod, dmn.active_stress_model_name);
+
+      if (dmn.active_stress_model_name != "") {
+        // All ranks but the master need to allocate the active stress instance.
+        if (!cm.mas(cm_mod)) {
+          dmn.active_stress =
+              ActiveStressFactory::create(dmn.active_stress_model_name);
+        }
+
+        dmn.active_stress->distribute_parameters(cm_mod, cm);
+      }
+    }
 
     if ((dmn.phys == EquationType::phys_struct) || (dmn.phys == EquationType::phys_ustruct)) {
       dist_mat_consts(com_mod, cm_mod, cm, dmn.stM);
@@ -1578,15 +1598,6 @@ void dist_eq(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, const std::
       dist_fluid_visc_model(com_mod, cm_mod, cm, dmn.fluid_visc);
     }
   }
-
-  // Distribute cardiac electromechanics parameters
-  //
-  cm.bcast(cm_mod, &cep_mod.cem.cpld);
-
-  if (cep_mod.cem.cpld); {
-    cm.bcast(cm_mod, &cep_mod.cem.aStress);
-    cm.bcast(cm_mod, &cep_mod.cem.aStrain);
-  } 
 
   if (com_mod.ibFlag) {
     if (cm.slv(cm_mod)) {
@@ -1703,40 +1714,6 @@ void dist_mat_consts(const ComMod& com_mod, const CmMod& cm_mod, const cmType& c
   cm.bcast(cm_mod, &lStM.b1);
   cm.bcast(cm_mod, &lStM.b2);
   cm.bcast(cm_mod, &lStM.mu0);
-
-  // Distribute fiber stress
-  cm.bcast(cm_mod, &lStM.Tf.fType);
-
-  if (utils::btest(lStM.Tf.fType, static_cast<int>(BoundaryConditionType::bType_std))) { 
-    cm.bcast(cm_mod, &lStM.Tf.g);
-
-  } else if (utils::btest(lStM.Tf.fType, static_cast<int>(BoundaryConditionType::bType_ustd))) {
-    cm.bcast(cm_mod, &lStM.Tf.gt.lrmp);
-    cm.bcast(cm_mod, &lStM.Tf.gt.d);
-    cm.bcast(cm_mod, &lStM.Tf.gt.n);
-
-    if (cm.slv(cm_mod)) {
-      int j = lStM.Tf.gt.d;
-      int i = lStM.Tf.gt.n;
-      lStM.Tf.gt.qi.resize(j);
-      lStM.Tf.gt.qs.resize(j);
-      lStM.Tf.gt.r.resize(j,i);
-      lStM.Tf.gt.i.resize(j,i);
-   } 
-
-   cm.bcast(cm_mod, &lStM.Tf.gt.ti);
-   cm.bcast(cm_mod, &lStM.Tf.gt.T);
-
-   cm.bcast(cm_mod, lStM.Tf.gt.qi, "lStM.Tf.gt.qi");
-   cm.bcast(cm_mod, lStM.Tf.gt.qs, "lStM.Tf.gt.qs");
-   cm.bcast(cm_mod, lStM.Tf.gt.r, "lStM.Tf.gt.r");
-   cm.bcast(cm_mod, lStM.Tf.gt.i, "lStM.Tf.gt.i");
-  }
-  
-  // Broadcast directional stress distribution parameters
-  cm.bcast(cm_mod, &lStM.Tf.eta_f);
-  cm.bcast(cm_mod, &lStM.Tf.eta_s);
-  cm.bcast(cm_mod, &lStM.Tf.eta_n);
 
   // Distribute CANN parameter table
   if (lStM.isoType == ConstitutiveModelType::stArtificialNeuralNet) {
@@ -2041,12 +2018,8 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
   cm.bcast(cm_mod, &lM.gnEl);
   cm.bcast(cm_mod, &lM.gnNo);
   cm.bcast(cm_mod, lM.name);
-  cm.bcast(cm_mod, &lM.nFn);
   cm.bcast(cm_mod, &lM.scF);
   cm.bcast(cm_mod, &lM.qmTET4);
-
-  // Number of fibers.
-  int nFn = lM.nFn;
 
   // Set integration dimension.
   int nsd = com_mod.nsd;
@@ -2286,9 +2259,7 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
   part.clear();
 
   Array<int> tempIEN;
-  Array<double> tmpFn;
   flag = false;
-  bool fnFlag = false;
 
   #ifdef dbg_part_msh
   dmsg << "sCount: " << sCount;
@@ -2374,17 +2345,6 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
       lM.eId.clear();
     }
 
-    // This it to distribute fN, if allocated
-    if (lM.fN.size() != 0) {
-      fnFlag = true;
-      tmpFn.resize(nFn*nsd, lM.gnEl);
-      for (int e = 0; e < lM.gnEl; e++) {
-        int Ec = lM.otnIEN[e];
-        tmpFn.set_col(Ec, lM.fN.col(e));
-      }
-      lM.fN.clear();
-    }
-
   } else { 
     lM.otnIEN.clear();
   }
@@ -2392,7 +2352,6 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
   gPart.clear();
 
   cm.bcast(cm_mod, &flag);
-  cm.bcast(cm_mod, &fnFlag);
   cm.bcast(cm_mod, lM.eDist);
   if (com_mod.risFlag) {
     cm.bcast(cm_mod, lM.partRIS);
@@ -2401,7 +2360,6 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
   nEl = lM.eDist[cm.id()+1] - lM.eDist[cm.id()];
   #ifdef dbg_part_msh
   dmsg << "flag: " << flag;
-  dmsg << "fnFlag: " << fnFlag;
   dmsg << "3 lM.eDist: " << lM.eDist;
   #endif
   lM.nEl = nEl;
@@ -2425,28 +2383,11 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
     part.clear();
   }
 
-  // Communicating fN, if neccessary
-  //
-  if (fnFlag) { 
-    #ifdef dbg_part_msh
-    dmsg << "Communicating fN " << " ...";
-    dmsg << "nFn: " << nFn;
-    dmsg << "nsd: " << nsd;
-    dmsg << "nEl: " << nEl;
-    dmsg << "tmpFn.size(): " << tmpFn.size();
-    #endif
-    lM.fN.resize(nFn*nsd,nEl);
-    if (tmpFn.size() == 0) {
-      // ALLOCATE(tmpFn(0,0))
-    }
-    for (int i = 0; i < num_proc; i++) { 
-      disp[i] = lM.eDist[i] * nFn * nsd;
-      sCount[i] = lM.eDist[i+1] * nFn * nsd - disp[i];
-    }
-    MPI_Scatterv(tmpFn.data(), sCount.data(), disp.data(), cm_mod::mpreal, lM.fN.data(), nEl*nFn*nsd, 
-        cm_mod::mpreal, cm_mod.master, cm.com());
-    tmpFn.clear();
-  }
+  // Distribute fiber directions according to this mesh's element partition.
+  lM.fibers.distribute(com_mod, cm_mod, cm, lM);
+
+  // Distribute the prestrain according to this mesh's element partition.
+  lM.prestrain.distribute(cm_mod, cm, lM);
 
   // Now scattering the sorted lM%IEN to all processors.
   //
@@ -2498,6 +2439,26 @@ void part_msh(Simulation* simulation, int iM, mshType& lM, Vector<int>& gmtl, in
   #endif
 
   lM.nNo = nNo;
+
+  // all_fun::global takes each node from the highest process holding it, the
+  // source that writes it last when elements are gathered in process order.
+  std::vector<int> owner(lM.gnNo);
+  for (int Ac = 0; Ac < lM.gnNo; Ac++) {
+    owner[Ac] = (gtlPtr[Ac] == -1) ? -1 : task_id;
+  }
+  MPI_Allreduce(MPI_IN_PLACE, owner.data(), lM.gnNo, cm_mod::mpint, MPI_MAX, cm.com());
+  lM.gatherN.clear();
+  lM.gatherG.clear();
+  for (int Ac = 0; Ac < lM.gnNo; Ac++) {
+    if (owner[Ac] == task_id) {
+      lM.gatherN.push_back(gtlPtr[Ac]);
+    }
+    if (cm.mas(cm_mod) && owner[Ac] != -1) {
+      lM.gatherG.push_back(Ac);
+    }
+  }
+  std::stable_sort(lM.gatherG.begin(), lM.gatherG.end(), [&](int a, int b) { return owner[a] < owner[b]; });
+
   if (cm.slv(cm_mod)) {
     lM.gN.resize(lM.gnNo);
   }

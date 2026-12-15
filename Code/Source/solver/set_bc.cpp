@@ -8,16 +8,17 @@
 #include "cmm.h"
 #include "consts.h"
 #include "eq_assem.h"
-#include "fft.h"
-#include "fluid.h"
+#include "fluid/fluid.h"
 #include "fs.h"
 #include "lhsa.h"
 #include "mat_fun.h"
 #include "nn.h"
-#include "ustruct.h"
+#include "svOneD_interface.h"
+#include "svZeroD_interface.h"
+#include "solid/ustruct.h"
 #include "utils.h"
+#include <cstdio>
 #include <math.h>
-#include "svZeroD_subroutines.h"
 
 namespace set_bc {
 
@@ -44,11 +45,9 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
   dmsg.banner();
   #endif
 
-  const int iEq = 0;
-  // NOTE: For coupling with svZeroDPlus, absTol needs to be > 1e-8 to be compatible with the default convergence tolerance of svZeroDPlus (1e-8)
-  // If this is not true, the finite difference computation of bc.r below results in zero because the perturbation is below the svZeroDPlus tolerance 
-  const double absTol = 1.0e-7;
-  const double relTol = 1.0e-5;
+  const int iEq = com_mod.cplBC.equationIndex;
+  const double absTol = com_mod.cplBC.finite_difference_absolute_perturbation;
+  const double relTol = com_mod.cplBC.finite_difference_relative_perturbation;
 
   int nsd = com_mod.nsd;
   auto& eq = com_mod.eq[iEq];
@@ -56,7 +55,17 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
 
   // If coupling is all with Dirichlet faces, no derivative calculation is needed
   // (see Moghadam et al. 2013 Section 2.2.2)
-  if (std::count_if(cplBC.fa.begin(),cplBC.fa.end(),[](cplFaceType& fa){return fa.bGrp == CplBCType::cplBC_Dir;}) == cplBC.fa.size()) { 
+  // Also check for Coupled BCs which are not in cplBC.fa
+  bool has_coupled_bc = false;
+  int iBC_Coupled_local = static_cast<int>(BoundaryConditionType::bType_Coupled);
+  for (int iBc = 0; iBc < eq.nBc; iBc++) {
+    if (utils::btest(eq.bc[iBc].bType, iBC_Coupled_local)) {
+      has_coupled_bc = true;
+      break;
+    }
+  }
+  
+  if (!has_coupled_bc && std::count_if(cplBC.fa.begin(),cplBC.fa.end(),[](cplFaceType& fa){return fa.bGrp == CplBCType::cplBC_Dir;}) == cplBC.fa.size()) { 
     #ifdef debug_calc_der_cpl_bc 
     dmsg << "all cplBC_Dir " << std::endl;
     #endif
@@ -93,7 +102,24 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
         RCRflag = true;
       }
     }
-
+    
+    // Compute flowrates/pressures at 3D coupled boundaries for Coupled BCs.
+    // DIR coupling (both svZeroD and svOneD): the downstream solver is driven
+    // by the 3D face average pressure, so compute_pressures() is required.
+    // NEU coupling: the downstream solver is driven by the 3D outflow Q.
+    if (utils::btest(bc.bType, iBC_Coupled)) {
+      if (bc.coupled_bc.get_bc_type() == consts::BoundaryConditionType::bType_Dir) {
+        bc.coupled_bc.compute_pressures(com_mod, cm_mod, solutions);
+      } else {
+        bc.coupled_bc.compute_flowrates(com_mod, cm_mod, solutions);
+      }
+      #ifdef debug_calc_der_cpl_bc
+      dmsg << "iBC_Coupled ";
+      dmsg << "coupled_bc.Qo: " << bc.coupled_bc.get_Qo();
+      dmsg << "coupled_bc.Qn: " << bc.coupled_bc.get_Qn();
+      #endif
+    }
+    
     if (ptr != -1) {
       auto& fa = com_mod.msh[iM].fa[iFa];
       // Compute flowrates at 3D Neumann boundaries at timesteps n and n+1
@@ -117,8 +143,16 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
         else {
           throw std::runtime_error("[calc_der_cpl_bc]  Invalid physics type for 0D coupling");
         }
-        cplBC.fa[ptr].Qo = all_fun::integ(com_mod, cm_mod, fa, Yo, 0, solutions, nsd-1, false, cfg_o);
-        cplBC.fa[ptr].Qn = all_fun::integ(com_mod, cm_mod, fa, Yn, 0, solutions, nsd-1, false, cfg_n);
+
+        const unsigned int equation_offset =
+            com_mod.eq[com_mod.cplBC.equationIndex].s;
+        cplBC.fa[ptr].Qo = all_fun::integ(
+            com_mod, cm_mod, fa, Yo, equation_offset, solutions,
+            equation_offset + nsd - 1, false, cfg_o, equation_offset);
+        cplBC.fa[ptr].Qn = all_fun::integ(
+            com_mod, cm_mod, fa, Yn, equation_offset, solutions,
+            equation_offset + nsd - 1, false, cfg_n, equation_offset);
+
         cplBC.fa[ptr].Po = 0.0;
         cplBC.fa[ptr].Pn = 0.0;
         #ifdef debug_calc_der_cpl_bc 
@@ -131,8 +165,13 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
       // Compute avg pressures at 3D Dirichlet boundaries at timesteps n and n+1 
       else if (utils::btest(bc.bType, iBC_Dir)) {
         double area = fa.area;
-        cplBC.fa[ptr].Po = all_fun::integ(com_mod, cm_mod, fa, Yo, nsd, solutions, std::nullopt, false, MechanicalConfigurationType::reference) / area;
-        cplBC.fa[ptr].Pn = all_fun::integ(com_mod, cm_mod, fa, Yn, nsd, solutions, std::nullopt, false, MechanicalConfigurationType::reference) / area;
+        cplBC.fa[ptr].Po = all_fun::integ(com_mod, cm_mod, fa, Yo, eq.s + nsd,
+                                          solutions, std::nullopt, false) /
+                           area;
+        cplBC.fa[ptr].Pn = all_fun::integ(com_mod, cm_mod, fa, Yn, eq.s + nsd,
+                                          solutions, std::nullopt, false) /
+                           area;
+
         cplBC.fa[ptr].Qo = 0.0;
         cplBC.fa[ptr].Qn = 0.0;
         #ifdef debug_calc_der_cpl_bc 
@@ -151,10 +190,21 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
   // Call genBC or cplBC to get updated pressures or flowrates.
   if (cplBC.useGenBC) {
      set_bc::genBC_Integ_X(com_mod, cm_mod, "D");
-   } else if (cplBC.useSvZeroD) {
-     svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
    } else {
-     set_bc::cplBC_Integ_X(com_mod, cm_mod, RCRflag);
+    // In mixed-coupling simulations both useSvZeroD and useSvOneD can be true.
+    // Call each active solver independently.
+    if (cplBC.useSvZeroD) {
+      svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
+    }
+    if (cplBC.useSvOneD) {
+      svOneD::calc_svOneD(com_mod, cm_mod, 'D');
+    }
+    if (!cplBC.useSvZeroD && !cplBC.useSvOneD) {
+      set_bc::cplBC_Integ_X(com_mod, cm_mod, RCRflag);
+    } else if (RCRflag) {
+      // Also integrate any RCR faces that coexist with svZeroD/svOneD faces.
+      set_bc::cplBC_Integ_X(com_mod, cm_mod, true);
+    }
   }
 
   // Compute the epsilon parameter (diff) for the finite difference calculation
@@ -178,7 +228,7 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
      diff = diff*relTol;
   }
 
-  // Store the original pressures and flowrates
+  // Store the original pressures and flowrates for cplBC
   std::vector<double> orgY(cplBC.fa.size());
   std::vector<double> orgQ(cplBC.fa.size());
 
@@ -201,6 +251,16 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
           set_bc::genBC_Integ_X(com_mod, cm_mod, "D");
         } else if (cplBC.useSvZeroD) {
           svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
+          // Also integrate any RCR faces that coexist with svZeroD faces.
+          if (RCRflag) {
+            set_bc::cplBC_Integ_X(com_mod, cm_mod, true);
+          }
+        } else if (cplBC.useSvOneD) {
+          svOneD::calc_svOneD(com_mod, cm_mod, 'D');
+          // Also integrate any RCR faces that coexist with svOneD faces.
+          if (RCRflag) {
+            set_bc::cplBC_Integ_X(com_mod, cm_mod, true);
+          }
         } else {
           set_bc::cplBC_Integ_X(com_mod, cm_mod, RCRflag);
         }
@@ -209,73 +269,85 @@ void calc_der_cpl_bc(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates&
         bc.r = (cplBC.fa[i].y - orgY[i]) / diff;
 
         // Restore the original pressures and flowrates
-        for (size_t j = 0; j < cplBC.fa.size(); j++) {
-          cplBC.fa[j].y = orgY[j];
-          cplBC.fa[j].Qn = orgQ[j];
-}
-     }
+        for (size_t jj = 0; jj < cplBC.fa.size(); jj++) {
+          cplBC.fa[jj].y = orgY[jj];
+          cplBC.fa[jj].Qn = orgQ[jj];
+        }
+    }
+  }
+  
+  // Compute derivative for Coupled BCs using CoupledBoundaryCondition state management
+  j = 0;
+  diff = 0.0;
+  
+  // Collect Coupled BCs and calculate perturbation size
+  std::vector<std::pair<int, CoupledBoundaryCondition::State>> coupled_states;
+  for (int iBc = 0; iBc < eq.nBc; iBc++) {
+    auto& bc = eq.bc[iBc];
+    if (utils::btest(bc.bType, iBC_Coupled)) {
+      coupled_states.emplace_back(iBc, bc.coupled_bc.save_state());
+      double Qn = bc.coupled_bc.get_Qn();
+      diff += Qn * Qn;
+      j++;
+    }
+  }
+  
+  if (j > 0) {
+    diff = sqrt(diff / static_cast<double>(j));
+    diff = (diff * relTol < absTol) ? absTol : diff * relTol;
+    
+    // Compute derivative for each Coupled BC
+    for (auto& [iBc, orig_state] : coupled_states) {
+      auto& bc = eq.bc[iBc];
+      
+      // Perturb flowrate and compute new pressure
+      bc.coupled_bc.perturb_flowrate(diff);
+      if (bc.coupled_bc.is_svOneD_face()) {
+        svOneD::calc_svOneD(com_mod, cm_mod, 'D');
+      } else {
+        svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
+      }
+      
+      // Finite difference: dP/dQ
+      bc.r = (bc.coupled_bc.get_pressure() - orig_state.pressure) / diff;
+      
+      // Restore all Coupled BCs
+      for (auto& [jBc, saved_state] : coupled_states) {
+        eq.bc[jBc].coupled_bc.restore_state(saved_state);
+      }
+      // Restore cplBC values
+      for (size_t jj = 0; jj < cplBC.fa.size(); jj++) {
+        cplBC.fa[jj].y = orgY[jj];
+        cplBC.fa[jj].Qn = orgQ[jj];
+      }
+    }
   }
 }
 
-/// @brief Interface to call 0D code (cplBC)
-// 
+/// @brief RCR (Windkessel) integration for the non-genBC / non-svZeroD branch.
+/// The legacy external Fortran Couple_to_cplBC file coupling has been removed.
 void cplBC_Integ_X(ComMod& com_mod, const CmMod& cm_mod, const bool RCRflag)
 {
   using namespace consts;
 
-  int nsd = com_mod.nsd;
   auto& cplBC = com_mod.cplBC;
   auto& cm = com_mod.cm;
   int istat = 0;
 
+  if (!RCRflag) {
+    throw std::runtime_error(
+        "cplBC_Integ_X: legacy Couple_to_cplBC external 0D coupling was removed; "
+        "use Couple_to_genBC, svZeroDSolver_interface, or RCR boundaries only.");
+  }
+
   if (cm.mas(cm_mod)) {
-    istat = 0;
-
-    if (RCRflag) {
-      RCR_Integ_X(com_mod, cm_mod, istat);
-    } else {
-      throw std::runtime_error("Interface to 0D code is not implemented.");
-      //int fid = 1;
-      //OPEN(fid, FILE=cplBC.commuName, FORM='UNFORMATTED')
-      //WRITE(fid) cplBC.nFa
-      //WRITE(fid) cplBC.nX
-      //WRITE(fid) cplBC.nXp
-      //WRITE(fid) dt
-      //WRITE(fid) MAX(time-dt, 0._RKIND)
-      //WRITE(fid) cplBC.xo
-
-      for (int iFa = 0; iFa < cplBC.nFa; iFa++) {
-        //WRITE(fid) cplBC.fa(iFa).bGrp
-        //WRITE(fid) cplBC.fa(iFa).Qo
-        //WRITE(fid) cplBC.fa(iFa).Qn
-        //WRITE(fid) cplBC.fa(iFa).Po
-        //WRITE(fid) cplBC.fa(iFa).Pn
-        //WRITE(fid) cplBC.fa(iFa).name
-      }
-      //CLOSE(fid)
-
-      //CALL SYSTEM(TRIM(cplBC.binPath)//" "//TRIM(cplBC.commuName))
-
-      //OPEN(fid,FILE=TRIM(cplBC.commuName),STATUS='OLD', FORM='UNFORMATTED')
-      //READ(fid) istat
-      //READ(fid) cplBC.xn
-      //READ(fid) cplBC.xp
-
-      for (int iFa = 0; iFa < cplBC.nFa; iFa++) {
-        //READ(fid) cplBC.fa(iFa).y
-      }
-      //CLOSE(fid)
-    }
+    RCR_Integ_X(com_mod, cm_mod, istat);
   }
 
   cm.bcast(cm_mod, &istat);
 
   if (istat != 0) {
-    if (RCRflag) {
-      throw std::runtime_error("RCR integration error detected, Aborting!");
-    } else {
-      throw std::runtime_error("CPLBC Error detected, Aborting!");
-    }
+    throw std::runtime_error("RCR integration error detected, Aborting!");
   }
 
   if (!cm.seq()) {
@@ -314,12 +386,6 @@ void genBC_Integ_X(ComMod& com_mod, const CmMod& cm_mod, const std::string& genF
   double dt = com_mod.dt;
   auto& cplBC = com_mod.cplBC;
   auto& cm = com_mod.cm;
-
-  int len = cplBC.binPath.size() + 1 + cplBC.commuName.size() + 1;
-  char command[len];
-  strcpy(command, cplBC.binPath.c_str());
-  strcat(command, " ");
-  strcat(command, cplBC.commuName.c_str());
 
   // If this process is the master process on the communicator
   if (cm.mas(cm_mod)) {
@@ -386,7 +452,7 @@ void genBC_Integ_X(ComMod& com_mod, const CmMod& cm_mod, const std::string& genF
     genBC_writer.close();
     
     // Call genBC executable which reads the communication file GenBC.int
-    system(command);
+    utils::run_process(cplBC.binPath, cplBC.commuName);
 
     // Read outputs from genBC, which are in the same GenBC.int
     std::ifstream genBC_reader(cplBC.commuName, std::ios::out | std::ios::binary);
@@ -449,26 +515,40 @@ void RCR_Integ_X(ComMod& com_mod, const CmMod& cm_mod, int istat)
 
   double tt = fmax(time - dt, 0.0);
   double dtt = dt / static_cast<double>(nTS);
-  int nX = cplBC.nFa;
+
+  // Collect indices of RCR faces only.  When svOneD and RCR are mixed, some
+  // cplBC.fa[] entries belong to the 1D solver and must be skipped here to
+  // avoid accessing uninitialised RCR parameters (Rp/C/Rd/Pd = 0) and
+  // causing division-by-zero inside the RK4 loop.
+  std::vector<int> rcrIdx;
+  rcrIdx.reserve(cplBC.nFa);
+  for (int i = 0; i < cplBC.nFa; i++) {
+    if (cplBC.fa[i].isRCR) {
+      rcrIdx.push_back(i);
+    }
+  }
+  int nX = static_cast<int>(rcrIdx.size());
 
   Vector<double> Rp(nX), C(nX), Rd(nX), Pd(nX); 
   Vector<double> X(nX), Xrk(nX); 
   Array<double> frk(nX,4), Qrk(nX,4);
 
-  for (int i = 0; i < nX; i++) {
-    Rp(i) = cplBC.fa[i].RCR.Rp;
-    C(i) = cplBC.fa[i].RCR.C;
-    Rd(i) = cplBC.fa[i].RCR.Rd;
-    Pd(i) = cplBC.fa[i].RCR.Pd;
+  for (int k = 0; k < nX; k++) {
+    int i = rcrIdx[k];
+    Rp(k) = cplBC.fa[i].RCR.Rp;
+    C(k)  = cplBC.fa[i].RCR.C;
+    Rd(k) = cplBC.fa[i].RCR.Rd;
+    Pd(k) = cplBC.fa[i].RCR.Pd;
+    X(k)  = cplBC.xo[i];
   }
-  X = cplBC.xo;
 
   for (int n = 0; n < nTS; n++) {
     for (int i = 0; i < 4; i++) {
       double r = static_cast<double>(i) / 3.0;
       r = (static_cast<double>(n) + r) / static_cast<double>(nTS);
-      for (int j = 0; j < Qrk.nrows(); j++) {
-        Qrk(j,i) = cplBC.fa[j].Qo + (cplBC.fa[j].Qn - cplBC.fa[j].Qo) * r;
+      for (int j = 0; j < nX; j++) {
+        int fi = rcrIdx[j];
+        Qrk(j,i) = cplBC.fa[fi].Qo + (cplBC.fa[fi].Qn - cplBC.fa[fi].Qo) * r;
       }   
     }
 
@@ -485,21 +565,21 @@ void RCR_Integ_X(ComMod& com_mod, const CmMod& cm_mod, int istat)
     trk = tt + dtt / 3.0;
     Xrk = X  + dtt * frk.col(0) / 3.0;
 
-    for (int j = 0; j < Qrk.nrows(); j++) {
+    for (int j = 0; j < nX; j++) {
       frk(j,1) = (Qrk(j,1) - (Xrk(j)-Pd(j)) / Rd(j)) / C(j);
     }
 
     // RK-4 3rd pass
     trk = tt + 2.0 * dtt / 3.0;
     Xrk = X - dtt * frk.col(0) / 3.0  +  dtt * frk.col(1);
-    for (int j = 0; j < Qrk.nrows(); j++) {
+    for (int j = 0; j < nX; j++) {
       frk(j,2) = (Qrk(j,2) - (Xrk(j) - Pd(j)) / Rd(j)) / C(j);
     }
 
     // RK-4 4th pass
     trk = tt + dtt;
     Xrk = X  + dtt * frk.col(0)  -  dtt * frk.col(1)  +  dtt * frk.col(2);
-    for (int j = 0; j < Qrk.nrows(); j++) {
+    for (int j = 0; j < nX; j++) {
       frk(j,3) = (Qrk(j,3) - (Xrk(j) - Pd(j)) / Rd(j)) / C(j);
     }
 
@@ -507,8 +587,8 @@ void RCR_Integ_X(ComMod& com_mod, const CmMod& cm_mod, int istat)
     X  = X + r*(frk.col(0) + 3.0*(frk.col(1) + frk.col(2)) + frk.col(3));
     tt = tt + dtt;
 
-    for (int i = 0; i < nX; i++) {
-      if (isnan(X(i))) {
+    for (int k = 0; k < nX; k++) {
+      if (isnan(X(k))) {
         throw std::runtime_error("ERROR: NaN detected in RCR integration");
         istat = -1;
         return;
@@ -516,13 +596,14 @@ void RCR_Integ_X(ComMod& com_mod, const CmMod& cm_mod, int istat)
     }
   }
 
-  cplBC.xn = X;
-  cplBC.xp(0) = tt;
-
-  for (int i = 0; i < nX; i++) {
-    cplBC.xp(i+1) = Qrk(i,3); //cplBC.fa(i).Qn
-    cplBC.fa[i].y = X(i) + (cplBC.fa[i].Qn * Rp(i));
+  // Write results back using the original (sparse) face indices.
+  for (int k = 0; k < nX; k++) {
+    int i = rcrIdx[k];
+    cplBC.xn[i] = X(k);
+    cplBC.xp(i+1) = Qrk(k,3);
+    cplBC.fa[i].y = X(k) + (cplBC.fa[i].Qn * Rp(k));
   }
+  cplBC.xp(0) = tt;
 
 }
 
@@ -541,7 +622,7 @@ void rcr_init(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& soluti
 
   using namespace consts;
 
-  const int iEq = 0;
+  const int iEq = com_mod.cplBC.equationIndex;
   int nsd = com_mod.nsd;
   auto& eq = com_mod.eq[iEq];
   auto& cplBC = com_mod.cplBC;
@@ -560,8 +641,11 @@ void rcr_init(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& soluti
       if (cplBC.initRCR) {
         auto& fa = com_mod.msh[iM].fa[iFa];
         double area = fa.area;
-        double Qo = all_fun::integ(com_mod, cm_mod, fa, Yo, 0, solutions, nsd-1, false, MechanicalConfigurationType::reference);
-        double Po = all_fun::integ(com_mod, cm_mod, fa, Yo, nsd, solutions, std::nullopt, false, MechanicalConfigurationType::reference) / area;
+        double Qo = all_fun::integ(com_mod, cm_mod, fa, Yo, eq.s, solutions,
+                                   eq.s + nsd - 1, false);
+        double Po = all_fun::integ(com_mod, cm_mod, fa, Yo, eq.s + nsd,
+                                   solutions, std::nullopt, false) /
+                    area;
         cplBC.xo[ptr] = Po - (Qo * cplBC.fa[ptr].RCR.Rp);
       } else { 
         cplBC.xo[ptr] = cplBC.fa[ptr].RCR.Xo;
@@ -673,15 +757,13 @@ void set_bc_cpl(ComMod& com_mod, CmMod& cm_mod, const SolutionStates& solutions)
   const auto& Yo = solutions.old.get_velocity();
   const auto& Do = solutions.old.get_displacement();
 
-  static double absTol = 1.E-8, relTol = 1.E-5;
-
   using namespace consts;
 
   const int nsd = com_mod.nsd;
   const int tnNo = com_mod.tnNo;
   auto& cplBC = com_mod.cplBC;
   // Yo, Ao, Do now passed as parameters
-  const int iEq = 0;
+  const int iEq = com_mod.cplBC.equationIndex;
   auto& eq = com_mod.eq[iEq];
 
   // Determine current physics
@@ -710,7 +792,7 @@ void set_bc_cpl(ComMod& com_mod, CmMod& cm_mod, const SolutionStates& solutions)
       faceType& lFa = com_mod.msh[iM].fa[iFa];
       Vector<double> sA(com_mod.tnNo);
       sA = 1.0;
-      double area = all_fun::integ(com_mod, cm_mod, lFa, sA, solutions, false, consts::MechanicalConfigurationType::reference);
+      double area = all_fun::integ(com_mod, cm_mod, lFa, sA, solutions, false);
       baf_ini_ns::bc_ini(com_mod, cm_mod, eq.bc[iBc], lFa, solutions);
 
       int ptr = bc.cplBCptr;
@@ -721,7 +803,18 @@ void set_bc_cpl(ComMod& com_mod, CmMod& cm_mod, const SolutionStates& solutions)
         }
       }
 
-
+      // Compute flowrates/pressures at 3D coupled boundaries for Coupled BCs.
+      // DIR coupling (both svZeroD and svOneD): the downstream solver is driven
+      // by the 3D face average pressure, so compute_pressures() is required.
+      // NEU coupling: the downstream solver is driven by the 3D outflow Q.
+      if (utils::btest(bc.bType, iBC_Coupled)) {
+        if (bc.coupled_bc.get_bc_type() == consts::BoundaryConditionType::bType_Dir) {
+          bc.coupled_bc.compute_pressures(com_mod, cm_mod, solutions);
+        } else {
+          bc.coupled_bc.compute_flowrates(com_mod, cm_mod, solutions);
+        }
+      }
+      
       if (ptr != -1) {
         // Compute flowrates at 3D Neumann boundaries at timesteps n and n+1
         if (utils::btest(bc.bType,iBC_Neu)) {
@@ -744,16 +837,36 @@ void set_bc_cpl(ComMod& com_mod, CmMod& cm_mod, const SolutionStates& solutions)
           else {
             throw std::runtime_error("[set_bc_cpl]  Invalid physics type for 0D coupling");
           }
-        
-          cplBC.fa[ptr].Qo = all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yo, 0, solutions, nsd-1, false, cfg_o);
-          cplBC.fa[ptr].Qn = all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yn, 0, solutions, nsd-1, false, cfg_n);
+
+          const unsigned int equation_offset =
+              com_mod.eq[com_mod.cplBC.equationIndex].s;
+          cplBC.fa[ptr].Qo = all_fun::integ(
+              com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yo, equation_offset,
+              solutions, equation_offset + nsd - 1, false, cfg_o,
+              equation_offset);
+          cplBC.fa[ptr].Qn = all_fun::integ(
+              com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yn, equation_offset,
+              solutions, equation_offset + nsd - 1, false, cfg_n,
+              equation_offset);
+
           cplBC.fa[ptr].Po = 0.0;
           cplBC.fa[ptr].Pn = 0.0;
         } 
         // Compute avg pressures at 3D Dirichlet boundaries at timesteps n and n+1
         else if (utils::btest(bc.bType,iBC_Dir)) {
-          cplBC.fa[ptr].Po = all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yo, nsd, solutions, std::nullopt, false, MechanicalConfigurationType::reference) / area;
-          cplBC.fa[ptr].Pn = all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yn, nsd, solutions, std::nullopt, false, MechanicalConfigurationType::reference) / area;
+          const unsigned int equation_offset =
+              com_mod.eq[com_mod.cplBC.equationIndex].s;
+          cplBC.fa[ptr].Po =
+              all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yo,
+                             equation_offset + nsd, solutions, std::nullopt,
+                             false) /
+              area;
+          cplBC.fa[ptr].Pn =
+              all_fun::integ(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], Yn,
+                             equation_offset + nsd, solutions, std::nullopt,
+                             false) /
+              area;
+
           cplBC.fa[ptr].Qo = 0.0;
           cplBC.fa[ptr].Qn = 0.0;
         }
@@ -764,19 +877,45 @@ void set_bc_cpl(ComMod& com_mod, CmMod& cm_mod, const SolutionStates& solutions)
     // Updates pressure or flowrates stored in cplBC.fa[i].y
     if (cplBC.useGenBC) {
        set_bc::genBC_Integ_X(com_mod, cm_mod, "D");
-    } else if (cplBC.useSvZeroD){
-      svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
     } else {
-       set_bc::cplBC_Integ_X(com_mod, cm_mod, RCRflag);
+      // In mixed-coupling simulations both useSvZeroD and useSvOneD can be true.
+      // Call each active solver independently.
+      if (cplBC.useSvZeroD) {
+        svZeroD::calc_svZeroD(com_mod, cm_mod, 'D');
+      }
+    if (cplBC.useSvOneD) {
+        svOneD::calc_svOneD(com_mod, cm_mod, 'D');
+      }
+      if (!cplBC.useSvZeroD && !cplBC.useSvOneD) {
+        set_bc::cplBC_Integ_X(com_mod, cm_mod, RCRflag);
+      } else if (RCRflag) {
+        // Also integrate any RCR faces that coexist with svZeroD/svOneD faces.
+        set_bc::cplBC_Integ_X(com_mod, cm_mod, true);
+      }
     }
   }
 
   for (int iBc = 0; iBc < eq.nBc; iBc++) {
     auto& bc = eq.bc[iBc];
     int iFa = bc.iFa;
-    int ptr = bc.cplBCptr;
-    if (ptr != -1) {
-      bc.g = cplBC.fa[ptr].y;
+    
+    // For Coupled BC, get the coupling value from CoupledBoundaryCondition:
+    //   NEU: 0D/1D solver returns pressure P  → apply as Neumann traction
+    //   DIR: 0D/1D solver returns flow rate Q → apply as Dirichlet velocity (bc.g = Q, then
+    //        set_bc_dir_l multiplies by gx(a)*nV to produce the nodal velocity profile)
+    if (utils::btest(bc.bType, iBC_Coupled)) {
+      if (bc.coupled_bc.get_bc_type() == BoundaryConditionType::bType_Dir) {
+        bc.g = bc.coupled_bc.get_Qn();
+      } else {
+        bc.g = bc.coupled_bc.get_pressure();
+      }
+    }
+    // For other coupled BCs (Dir, Neu), get from cplBC.fa
+    else {
+      int ptr = bc.cplBCptr;
+      if (ptr != -1) {
+        bc.g = cplBC.fa[ptr].y;
+      }
     }
   }
 }
@@ -846,7 +985,12 @@ void set_bc_dir(ComMod& com_mod, SolutionStates& solutions)
         }
       } // END bType_CMM
 
-      if (!utils::btest(bc.bType, iBC_Dir)) {
+      // Allow Coupled BCs whose internal coupling type is DIR (svZeroD/svOneD DIR
+      // coupling): iBC_Dir is cleared for these in read_files but the velocity
+      // profile must still be applied via set_bc_dir_l.
+      bool isCoupledDir = utils::btest(bc.bType, iBC_Coupled) &&
+                          (bc.coupled_bc.get_bc_type() == BoundaryConditionType::bType_Dir);
+      if (!utils::btest(bc.bType, iBC_Dir) && !isCoupledDir) {
         continue;
       }
 
@@ -1033,17 +1177,16 @@ void set_bc_dir_l(ComMod& com_mod, const bcType& lBc, const faceType& lFa, Array
       throw std::runtime_error("[set_bc_dirl] Inconsistent DOF");
     }
 
-    igbc(com_mod, lBc.gm, lY, lA);
+    all_fun::igbc(com_mod.time, lBc.gm, lY, lA);
     return;
   
   } else if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_ustd))) {
     #ifdef debug_set_bc_dir_l
     dmsg << "bType_ustd";
     #endif
-    Vector<double> dirY_v(1), dirA_v(1);
-    ifft(com_mod, lBc.gt, dirY_v, dirA_v);
-    dirY = dirY_v(0);
-    dirA = dirA_v(0);
+    const auto [value, derivative] = lBc.gt.value_and_derivative(com_mod.time);
+    dirY = value[0];
+    dirA = derivative[0];
 
   } else { 
     dirA = 0.0;
@@ -1243,16 +1386,10 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
     Vector<double> Nw(fs[0].eNoN); 
     Array<double> Nwx(nsd,fs[0].eNoN), Nwxi(nsd,fs[0].eNoN);
 
-    Array<double> xql(nsd,fs[1].eNoN), Nqx(nsd,fs[1].eNoN);
+    Array<double> Nqx(nsd,fs[1].eNoN);
     Vector<double> Nq(fs[1].eNoN); 
 
     xwl = xl;
-
-    for (int i = 0; i < nsd; i++) {
-      for (int j = 0; j < fs[1].eNoN; j++) {
-        xql(i,j) = xl(i,j);
-      }
-    }
 
     // Create local copies of the wall/solid/interface quantites
     //
@@ -1283,10 +1420,9 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
     // Gauss integration 1
     //
     for (int g = 0; g < lFa.nG; g++) {
-      Vector<double> nV(nsd);
       auto Nx = lFa.Nx.slice(g);
-      nn::gnnb(com_mod, lFa, e, g, nsd, nsd-1, eNoNb, Nx, nV, solutions, consts::MechanicalConfigurationType::reference);
-      double Jac = sqrt(utils::norm(nV));
+      Vector<double> nV = nn::gnnb(com_mod, lFa, e, g, Nx, solutions);
+      double Jac = utils::norm(nV);
       nV = nV / Jac;
       double w = lFa.w(g) * Jac;
 
@@ -1307,11 +1443,10 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const 
         nn::gnn(fs[0].eNoN, nsd, nsd, Nwxi, xwl, Nwx, Jac, Ks);
       }
 
-      // Compute Nq of the mesh at the face integration point using
-      // Newton method.
+      // Compute Nq at the same parametric coordinate, which also holds
+      // for curved elements.
       //
-      xi = xi0;
-      nn::get_nnx(nsd, fs[1].eType, fs[1].eNoN, xql, fs[1].xib, fs[1].Nb, xp, xi, Nq, Nqx);
+      nn::get_gnn(nsd, fs[1].eType, fs[1].eNoN, xi, Nq, Nqx);
 
       if (nsd == 3) {
         fluid::bw_fluid_3d(com_mod, fs[0].eNoN, fs[1].eNoN, w, Nw, Nq, Nwx, yl, ub, nV, tauB, lR, lK);
@@ -1355,7 +1490,11 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
 
     if (utils::btest(bc.bType, iBC_Ris0D))  {continue;}
 
-    if (utils::btest(bc.bType, iBC_Neu)) {
+    // Coupled BCs with DIR type must be handled by set_bc_dir (velocity profile),
+    // not here.  Only NEU Coupled BCs get a Neumann pressure traction.
+    bool isCoupledDir = utils::btest(bc.bType, iBC_Coupled) &&
+                        (bc.coupled_bc.get_bc_type() == BoundaryConditionType::bType_Dir);
+    if ((utils::btest(bc.bType, iBC_Neu) || utils::btest(bc.bType, iBC_Coupled)) && !isCoupledDir) {
       #ifdef debug_set_bc_neu
       dmsg << "iM: " << iM+1;
       dmsg << "iFa: " << iFa+1;
@@ -1392,12 +1531,14 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
   int nsd = com_mod.nsd;
 
   int nNo = lFa.nNo;
-  Vector<double> h(1), rtmp(1);
+  Vector<double> h(1);
   Vector<double> tmpA(nNo); 
+  const double alpha_time =
+      utils::generalized_alpha_time(com_mod.time, com_mod.dt, eq.af);
 
   // Geting the contribution of Neu BC
   //
-  if (utils::btest(lBc.bType,iBC_cpl) || utils::btest(lBc.bType,iBC_RCR)) {
+  if (utils::btest(lBc.bType,iBC_cpl) || utils::btest(lBc.bType,iBC_RCR) || utils::btest(lBc.bType,iBC_Coupled)) {
     h(0) = lBc.g;
 
   } else {
@@ -1414,7 +1555,7 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
        Array<double> hg(nrows,ncols);
        Array<double> tmpA_a(nrows,ncols);
 
-       igbc(com_mod, lBc.gm, tmpA_a, hg);
+       all_fun::igbc(alpha_time, lBc.gm, tmpA_a, hg);
 
        int n = 0;
        for (int j = 0; j < ncols; j++) {
@@ -1424,14 +1565,46 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
          }
        }
 
-     } else if (utils::btest(lBc.bType,iBC_res)) {
-       h(0) = lBc.r * all_fun::integ(com_mod, cm_mod, lFa, Yn, eq.s, solutions, eq.s+nsd-1, false, consts::MechanicalConfigurationType::reference);
+     } else if (utils::btest(lBc.bType,iBC_Coupled)) {
+       // New-style Coupled NEU BC (svOneD/svZeroD): apply the actual 1D/0D
+       // pressure from the most recent 'D' solver call.  bc.g is updated
+       // every Newton iteration by set_bc_cpl / calc_der_cpl_bc.
+       
+       //h(0) = lBc.g;
 
-     } else if (utils::btest(lBc.bType,iBC_std)) {
+       double Q_3D = all_fun::integ(com_mod, cm_mod, lFa, Yn, eq.s, solutions,
+                                    eq.s + nsd - 1, false);
+
+       h(0) = lBc.g;
+       // h(0) = lBc.g - lBc.r * std::abs(Q_3D);
+
+       // Backflow kinetic energy correction: when backflow is detected
+       // (Q < 0), subtract the face-averaged dynamic pressure to further
+       // reduce the applied traction and damp the incoming flow.
+       if (Q_3D < 0.0) {
+         int iM = lFa.iM;
+         int cDmn_local =
+             all_fun::domain(com_mod, com_mod.msh[iM], cEq, lFa.gE(0));
+         double rho = eq.dmn[cDmn_local].prop.at(
+             consts::PhysicalPropertyType::fluid_density);
+         double beta = eq.dmn[cDmn_local].prop.at(
+             consts::PhysicalPropertyType::backflow_stab);
+         double A = lFa.area;
+         if (A > 0.0) {
+           double u_n = Q_3D / A; // face-averaged normal velocity (< 0)
+           h(0) -= 0.5 * beta * rho * u_n * u_n;
+         }
+       }
+
+     } else if (utils::btest(lBc.bType, iBC_res)) {
+       h(0) = lBc.r * all_fun::integ(com_mod, cm_mod, lFa, Yn, eq.s, solutions,
+                                     eq.s + nsd - 1, false);
+
+     } else if (utils::btest(lBc.bType, iBC_std)) {
        h(0) = lBc.g;
 
-     } else if (utils::btest(lBc.bType,iBC_ustd)) {
-       ifft(com_mod, lBc.gt, h, rtmp);
+     } else if (utils::btest(lBc.bType, iBC_ustd)) {
+       h = lBc.gt.value(alpha_time);
 
      } else {
        throw std::runtime_error("[set_bc_neu_l] Correction in SETBCNEU is needed");
@@ -1549,10 +1722,9 @@ void set_bc_rbnl(ComMod& com_mod, const faceType& lFa, const RobinBoundaryCondit
     lKd = 0.0;
 
     for (int g = 0; g < lFa.nG; g++) {
-      Vector<double> nV(nsd);
       auto Nx = lFa.Nx.slice(g);
-      nn::gnnb(com_mod, lFa, e, g, nsd, nsd-1, eNoN, Nx, nV, solutions, consts::MechanicalConfigurationType::reference);
-      double Jac = sqrt(utils::norm(nV));
+      Vector<double> nV = nn::gnnb(com_mod, lFa, e, g, Nx, solutions);
+      double Jac = utils::norm(nV);
       nV  = nV / Jac;
       double w = lFa.w(g) * Jac; 
       N = lFa.N.col(g);
@@ -1591,7 +1763,7 @@ void set_bc_rbnl(ComMod& com_mod, const faceType& lFa, const RobinBoundaryCondit
       h = ks_avg*u + cs_avg*ud;
 
       if (robin_bc.normal_direction_only()) {
-        h = utils::norm(h, nV) * nV;
+        h = (h * nV) * nV;
         for (int a = 0; a < nsd; a++) {
           for (int b = 0; b < nsd; b++) {
             nDn(a,b) = nV(a)*nV(b);
@@ -1764,6 +1936,8 @@ void set_bc_trac_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, cons
   const int cEq = com_mod.cEq;
   const auto& eq = com_mod.eq[cEq];
   auto& cDmn = com_mod.cDmn;
+  const double alpha_time =
+      utils::generalized_alpha_time(com_mod.time, com_mod.dt, eq.af);
 
   int iM = lFa.iM;
   int nNo = lFa.nNo;
@@ -1779,7 +1953,7 @@ void set_bc_trac_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, cons
 
   if (utils::btest(lBc.bType,iBC_gen)) {
     Array<double> tmpA(nsd,nNo), hl(nsd,nNo);
-    igbc(com_mod, lBc.gm, tmpA, hl);
+    all_fun::igbc(alpha_time, lBc.gm, tmpA, hl);
     for (int a = 0; a < nNo; a++) {
       int Ac = lFa.gN(a);
       hg.set_col(Ac, tmpA.col(a));
@@ -1792,12 +1966,11 @@ void set_bc_trac_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, cons
     }
 
   } else if (utils::btest(lBc.bType,iBC_ustd)) {
-     if (lBc.gt.d != nsd) {
-       throw std::runtime_error("[set_bc_trac_l]  Traction dof not initialized properly");
-     }
-     Vector<double> h(nsd);
-     Vector<double> tmp(nsd);
-     ifft(com_mod, lBc.gt, h, tmp);
+    if (lBc.gt.get_n_components() != nsd) {
+      throw std::runtime_error(
+          "[set_bc_trac_l]  Traction dof not initialized properly");
+    }
+     const Vector<double> h = lBc.gt.value(alpha_time);
      for (int a = 0; a < nNo; a++) {
        int Ac = lFa.gN(a);
        hg.set_col(Ac, h);
@@ -1832,10 +2005,9 @@ void set_bc_trac_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, cons
     lR = 0.0;
 
     for (int g = 0; g < lFa.nG; g++) {
-      Vector<double> nV(nsd);
       auto Nx = lFa.Nx.slice(g);
-      nn::gnnb(com_mod, lFa, e, g, nsd, nsd-1, eNoN, Nx, nV, solutions, consts::MechanicalConfigurationType::reference);
-      double Jac = sqrt(utils::norm(nV));
+      const Vector<double> nV = nn::gnnb(com_mod, lFa, e, g, Nx, solutions);
+      double Jac = utils::norm(nV);
       double w = lFa.w(g)*Jac;
       N = lFa.N.col(g);
 
@@ -1957,3 +2129,4 @@ void set_bc_undef_neu_l(ComMod& com_mod, const bcType& lBc, const faceType& lFa)
 }
 
 };
+

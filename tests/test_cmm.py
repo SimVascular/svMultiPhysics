@@ -1,6 +1,8 @@
 import os
 
 from .conftest import (
+    extract_pressure_displacement_loop_metrics,
+    run_by_name,
     run_expect_failure,
     run_with_displacement_mean_reduction,
     run_with_reference,
@@ -61,6 +63,45 @@ def test_pipe_3d_cmm_robin_nonzero_uniform_reduces_displacement():
         t_max=5,
         min_reduction=0.05,
     )
+
+
+def test_pipe_3d_cmm_robin_damping_increases_hysteresis():
+    wall_surface_path = os.path.join(
+        "cases", "fluid", "pipe_RCR_3d", "mesh", "mesh-surfaces", "lumen_wall.vtp"
+    )
+    cases = {
+        "A0": os.path.join("pipe_3d", "3g-inflate-cmm-robin-uniform-damping0"),
+        "A5": os.path.join("pipe_3d", "3h-inflate-cmm-robin-uniform-damping5"),
+        "A20": os.path.join("pipe_3d", "3i-inflate-cmm-robin-uniform-damping20"),
+    }
+
+    metrics = {}
+    for key, folder in cases.items():
+        case_path = os.path.join("cases", base_folder, folder)
+        run_by_name(case_path, "solver.xml", t_max=200, n_proc=1)
+        case_metrics = extract_pressure_displacement_loop_metrics(
+            case_path,
+            wall_surface_path,
+            n_proc=1,
+        )
+
+        assert case_metrics["num_samples"] >= 20
+        assert case_metrics["pressure_range"] > 0.0
+        assert case_metrics["displacement_range"] > 0.0
+
+        metrics[key] = case_metrics
+
+    diagnostic = (
+        f"A0={metrics['A0']['normalized_area']:.6e} "
+        f"(dP={metrics['A0']['pressure_range']:.6e}, du={metrics['A0']['displacement_range']:.6e}), "
+        f"A5={metrics['A5']['normalized_area']:.6e} "
+        f"(dP={metrics['A5']['pressure_range']:.6e}, du={metrics['A5']['displacement_range']:.6e}), "
+        f"A20={metrics['A20']['normalized_area']:.6e} "
+        f"(dP={metrics['A20']['pressure_range']:.6e}, du={metrics['A20']['displacement_range']:.6e})"
+    )
+
+    assert metrics["A5"]["normalized_area"] > metrics["A0"]["normalized_area"], diagnostic
+    assert metrics["A20"]["normalized_area"] > metrics["A5"]["normalized_area"], diagnostic
 
 
 def test_iliac_artery_variable_wall_props(n_proc):

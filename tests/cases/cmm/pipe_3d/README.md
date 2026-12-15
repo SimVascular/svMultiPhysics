@@ -142,3 +142,11 @@ Do not change the wall BC to `Type = Robin` for a CMM run. CMM wall preload
 still requires `Type = CMM`; Robin settings must be placed in the
 `Tissue_support` subsection on that same boundary condition.
 
+
+### Damping hysteresis regression
+
+Run `pytest -q tests/test_cmm.py -k damping_increases_hysteresis` from the
+repository root with the solver built and the Python VTK bindings installed.
+Cases 3g, 3h, and 3i run 200 steps each at stiffness 1e5 and damping 0, 5,
+and 20. The test checks that the normalized area of the mean wall pressure
+versus mean wall-normal displacement loop increases with damping.

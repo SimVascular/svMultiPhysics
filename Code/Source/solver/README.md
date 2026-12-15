@@ -145,11 +145,7 @@ C++ functions are defined within a `namespace` defined for each Fortran file. Fo
          - [<b>fsi_linear_solver::fsils_commu_create(communicator, cm.com())</b>](#fsils_commu_create) -
          - [<b>fsi_linear_solver::fsils_lhs_create(com_mod.lhs, communicator, com_mod.gtnNo, com_mod.tnNo, nnz,com_mod.ltg, com_mod.rowPtr, com_mod.colPtr, nFacesLS)</b>](#fsils_lhs_create) - Initialize FSILS structures
          - [<b>cep_ion::cep_init(simulation)</b>](#cep_init) - 
-           - [<b>cep_ion::cep_init_l(CepMod& cep_mod, cepModelType& cep, int nX, int nG, Vector<double>& X, Vector<double>& Xg)</b>](#cep_init_l) -
-             - [<b>cep_mod.ap.init(nX, X)</b>]() - 
-             - [<b>cep_mod.bo.init(nX, X)</b>]() -
-             - [<b>cep_mod.bfn.init(nX, X)</b>]() -
-             - [<b>cep_mod.ttp.init(cep.imyo, nX, nG, X, Xg)</b>]() -
+           - [<b>IonicModel::init(Vector<double>& X, Vector<double>& Xg) const</b>](#ionic_model_init) -
          - [<b>fs::init_fs_msh(com_mod, mesh)</b>](#init_fs_msh) -
          - [<b>fs::init_fs_face(com_mod, mesh, mesh.fa[iFa])</b>](#init_fs_face) -
          - [<b>all_fun::integ(com_mod, cm_mod, i, s, 0, 0)</b>](#integ) - Calculating the volume of each domain
@@ -158,7 +154,7 @@ C++ functions are defined within a `namespace` defined for each Fortran file. Fo
            - [<b>set_bc::genBC_Integ_X(com_mod, cm_mod, "I")</b>](#)
            - [<b>set_bc::calc_der_cpl_bc(com_mod, cm_mod)</b>](#)
            - [<b>fsi_ls_ini(com_mod, cm_mod, bc, com_mod.msh[iM].fa[iFa], lsPtr)</b>](#fsi_ls_ini) 
-           - [<b>fsils_bc_create(com_mod.lhs, lsPtr, i, nsd, BcType::BC_TYPE_Dir, gNodes)</b>](#fsils_bc_create)
+           - [<b>fsils_bc_create(com_mod.lhs, lsPtr, nsd, BcType::BC_TYPE_Dir, gNodes)</b>](#fsils_bc_create)
          - [<b>set_bc::set_bc_dir(com_mod, com_mod.Ao, com_mod.Yo, com_mod.Do)</b>](#set_bc_dir) - Preparing BCs
            - [<b>set_bc::set_bc_dir_l(com_mod, bc, com_mod.msh[iM].fa[iFa], tmpA, tmpY, lDof)</b>](#set_bc_dir_l)
          - [<b>txt_ns::txt(simulation, true)</b>]() -
@@ -175,19 +171,19 @@ C++ functions are defined within a `namespace` defined for each Fortran file. Fo
          - [<b> bf::set_bf(com_mod, Dg) </b>](#set_bf)
            - [<b> bf::set_bf_l(com_mod, eq.bf[iBf], com_mod.msh[iM], Dg) </b>](#set_bf_l)
              - [<b> ifft(com_mod, lBf.bt, f, rtmp) </b>](#) - If bfType_ustd
-             - [<b> igbc(com_mod, lBf.bm, bfl, xl) </b>](#) - If bfType_gen
+             - [<b> igbc(alpha_time, lBf.bm, bfl, xl) </b>](#) - If bfType_gen
              - [<b> bf::bf_construct(com_mod, lM, e, eNoN, idof, xl, dl, bfl, ptr) </b>](#bf_construct) - For shell follower pressre loads or init  pressure for CMM
          - [<b> eq_assem::global_eq_assem(com_mod, com_mod.msh[iM], Ag, Yg, Dg) </b>](#global_eq_assem) - For each mesh iM
            - [<b> fluid::construct_fluid(com_mod, lM, Ag, Yg) </b>](#construct_fluid) -  If EquationType::phys_fluid
              - [<b> fs::get_thood_fs(com_mod, fs, lM, vmsStab, 1) </b>](#)
              - [<b> nn::gnn(fs[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix) </b>](#)
              - [<b> nn::gn_nxx(l, fs[0].eNoN, nsd, nsd, Nx, Nxx, xwl, Nwx, Nwxx) </b>](#)
-             - [<b> fluid_3d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, K_inverse_darcy_permeability)</b>](#) - If nsd=3
-             - [<b> fluid_2d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, K_inverse_darcy_permeability)</b>](#) - If nsd=2
+             - [<b> fluid_3d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, brinkman_inverse_permeability)</b>](#) - If nsd=3
+             - [<b> fluid_2d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, brinkman_inverse_permeability)</b>](#) - If nsd=2
              - [<b> trilinos_doassem_(const_cast<int&>(eNoN), ptr.data(), lK.data(), lR.data())</b>](#) - If using Trilinos
              - [<b> lhsa_ns::do_assem(com_mod, eNoN, ptr, lK, lR)</b>](#do_assem) - If not using Trilinos
          - [<b> set_bc::set_bc_neu(com_mod, cm_mod, Yg, Dg) </b>](#set_bc_neu)
-         - [<b> set_bc::set_bc_cmm(com_mod, cm_mod, Ag, Yg, Dg) </b>](#set_bc_cmm)
+         - [<b> set_bc::set_bc_cmm(com_mod, cm_mod, solutions_) </b>](#set_bc_cmm)
          - [<b> set_bc::set_bc_dir_w(com_mod, Yg, Dg) </b>](#)
          - [<b> contact::contact_forces(com_mod, cm_mod, Dg) </b>](#)
          - [<b> all_fun::commu(com_mod, com_mod.R) </b>](#) - Synchronize residual R across processes
@@ -605,7 +601,7 @@ A map type used to set element properties.
 
 Computes shape functions and derivatives at given natural coords.
 
-- `set_face_shape_data[face.eType](gaus_pt, face)`
+- FE Basis face evaluation for supported mapped face elements.
 
 
 <!-- ============= -->
@@ -920,7 +916,6 @@ Partition a mesh amongst N processors.
   cm.bcast(cm_mod, &lM.gnEl);
   cm.bcast(cm_mod, &lM.gnNo);
   cm.bcast(cm_mod, lM.name);
-  cm.bcast(cm_mod, &lM.nFn);
   cm.bcast(cm_mod, &lM.scF);
 ```
 
@@ -1208,7 +1203,7 @@ Modifies:
  cep_mod.Xion
  ```
  
- - `cep_init_l(cep_mod, eq.dmn[iDmn].cep, nX, nG, Xl, Xgl)`
+ - `IonicModel::init(Xl, Xgl)`
  
  - `all_fun::commu(com_mod, sA)`
  - `all_fun::commu(com_mod, sF)`
@@ -1274,7 +1269,7 @@ Modifies:
  
  - `fsi_ls_ini(com_mod, cm_mod, bc, com_mod.msh[iM].fa[iFa], lsPtr)`
  
- - `fsils_bc_create(com_mod.lhs, lsPtr, i, nsd, BcType::BC_TYPE_Dir, gNodes)`
+ - `fsils_bc_create(com_mod.lhs, lsPtr, nsd, BcType::BC_TYPE_Dir, gNodes)`
  
 
  
@@ -1291,15 +1286,15 @@ Modifies:
  
  ```
  
- - `fsils_bc_create(com_mod.lhs, lsPtr, lFa.nNo, nsd, BcType::BC_TYPE_Dir, gNodes, sVl)`
+ - `fsils_bc_create(com_mod.lhs, lsPtr, BcType::BC_TYPE_Dir, gNodes, sVl)`
  
  
 <!-- =================== -->
 <!--    fsils_bc_create  -->
 <!-- =================== -->
 
-<h2 id="fsils_bc_create"> void fsils_bc_create(FSILS_lhsType& lhs, int faIn, int nNo, int dof, BcType BC_type, const Vector<int>& gNodes,
-    Array<double> Val) </h2>
+<h2 id="fsils_bc_create"> void fsils_bc_create(FSILS_lhsType& lhs, int faIn, BcType BC_type, const Vector<int>& gNodes,
+    const Array<double>& Val) </h2>
 
 [bc.cpp](https://github.com/ktbolt/svFSI/blob/Implement-svFSI-using-cpp_19/Code/Source/svFSILS_cinterface/bc.cpp)
 
@@ -1308,9 +1303,9 @@ Modifies:
  lhs.face[faIn]
  ```
  
- - `MPI_Allreduce(&a, &Ac, 1, cm_mod::mpint, MPI_SUM, lhs.commu.comm)`
+ - `MPI_Allreduce(&has_nodes, &num_processes_with_nodes, 1, cm_mod::mpint, MPI_SUM, lhs.commu.comm)`
  
- - `fsils_commuv(lhs, dof, v)`
+ - `fsils_commuv(lhs, face.dof, v)`
  
   
 <!-- =================== -->
@@ -1343,7 +1338,7 @@ lD(tDof, tnNo)
  ```
  ```
  
- - `igbc(com_mod, lBc.gm, lY, lA)` - calculating values by the inverse of general BC
+ - `igbc(com_mod.time, lBc.gm, lY, lA)` - calculating values by the inverse of general BC
  
  - `ifft(com_mod, lBc.gt, dirY_v, dirA_v)`
  
@@ -1370,7 +1365,7 @@ lD(tDof, tnNo)
    - `bf::set_bf(com_mod, Dg)`
    - `eq_assem::global_eq_assem(com_mod, com_mod.msh[iM], Ag, Yg, Dg)` - For each mesh
    - `set_bc::set_bc_neu(com_mod, cm_mod, Yg, Dg)`
-   - `set_bc::set_bc_cmm(com_mod, cm_mod, Ag, Yg, Dg)`
+   - `set_bc::set_bc_cmm(com_mod, cm_mod, solutions_)`
    - `set_bc::set_bc_dir_w(com_mod, Yg, Dg)` - Apply weakly applied Dirichlet BCs
    - `contact::contact_forces(com_mod, cm_mod, Dg)`
    - `all_fun::commu(com_mod, com_mod.R)` - Synchronize residual across processes
@@ -1449,7 +1444,7 @@ Modifies
  
 - `ifft(com_mod, lBf.bt, f, rtmp)` - If BodyForceType::bfType_ustd
  
-- `igbc(com_mod, lBf.bm, bfl, xl)` - If BodyForceType::bfType_gen
+- `igbc(alpha_time, lBf.bm, bfl, xl)` - If BodyForceType::bfType_gen
  
 - `bf_construct(com_mod, lM, e, eNoN, idof, xl, dl, bfl, ptr)`
  
@@ -1496,9 +1491,9 @@ strongly or weakly.
  
  - `nn::gn_nxx(l, fs[0].eNoN, nsd, nsd, Nx, Nxx, xwl, Nwx, Nwxx)`
  
- - `fluid_3d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, K_inverse_darcy_permeability)` - If nsd=3
+ - `fluid_3d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, brinkman_inverse_permeability)` - If nsd=3
  
- - `fluid_2d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, K_inverse_darcy_permeability)` - If nsd=2
+ - `fluid_2d_m(com_mod, vmsStab, fs[0].eNoN, fs[1].eNoN, w, ksix, N0, N1, Nwx, Nqx, Nwxx, al, yl, bfl, lR, lK, brinkman_inverse_permeability)` - If nsd=2
  
  - `trilinos_doassem_(const_cast<int&>(eNoN), ptr.data(), lK.data(), lR.data())` - If using Trilinos
  

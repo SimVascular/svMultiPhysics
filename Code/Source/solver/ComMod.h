@@ -7,19 +7,24 @@
 // All of the data structures used for the mesh, boundarsy conditions and solver parameters, etc. 
 // are defined here.
 
-#ifndef COMMOD_H 
-#define COMMOD_H 
+#ifndef COMMOD_H
+#define COMMOD_H
 
 #include "Array.h"
 #include "Array3.h"
-#include "SolutionStates.h"
 #include "CepMod.h"
 #include "ChnlMod.h"
 #include "CmMod.h"
+#include "CoupledBoundaryCondition.h"
+#include "FourierInterpolation.h"
+#include "Fibers.h"
+#include "prestrain.h"
 #include "Parameters.h"
 #include "RobinBoundaryCondition.h"
+#include "SolutionStates.h"
 #include "Timer.h"
 #include "Vector.h"
+#include "ActiveStress.h"
 
 #include "DebugMsg.h"
 
@@ -35,47 +40,12 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <fstream>
 #include <sstream>
 
 class LinearAlgebra;
-
-/// @brief Fourier coefficients that are used to specify unsteady BCs
-//
-class fcType
-{
-  public:
-
-    bool defined() { return n != 0; };
-
-    // If this is a ramp function
-    bool lrmp = false;
-
-    // Number of Fourier coefficient
-    int n = 0;
-
-    // No. of dimensions (scalar or vector)
-    int d = 0;
-   
-    // Initial value
-    Vector<double> qi;
-
-    // Time derivative of linear part
-    Vector<double> qs;
-
-    // Period
-    double T = 0.0;
-
-    // Initial time
-    double ti = 0.0;
-
-    // Imaginary part of coefficint
-    Array<double> i;
-
-    // Real part of coefficint
-    Array<double> r;
-};
 
 /// @brief Moving boundary data structure (used for general BC)
 //
@@ -192,13 +162,17 @@ class bcType
     //
     // This is declare ALLOCATABLE in MOD.f. 
     //
-    fcType gt;
+    FourierInterpolation gt;
 
     // Neu: RCR
     rcrType RCR;
 
     // Robin BC class
     RobinBoundaryCondition robin_bc;
+
+    // Coupled BC class
+    CoupledBoundaryCondition coupled_bc;
+
 };
 
 /// @brief Class storing data for B-Splines.
@@ -301,35 +275,10 @@ class bfType
     Array<double> bx;
 
     // Time dependant (unsteady imposed value)
-    fcType bt;
+    FourierInterpolation bt;
 
     // General (unsteady and spatially dependent combination)
     MBType bm;
-};
-
-// Fiber stress type
-class fibStrsType
-{
-  public:
-
-    // Type of fiber stress
-    int fType = 0;
-
-    // Constant steady value
-    double g = 0.0;
-
-    // Directional stress distribution parameters
-    // Fraction of active stress in fiber direction (default: 1.0)
-    double eta_f = 1.0;
-    
-    // Fraction of active stress in sheet direction (default: 0.0)
-    double eta_s = 0.0;
-    
-    // Fraction of active stress in sheet-normal direction (default: 0.0)
-    double eta_n = 0.0;
-
-    // Unsteady time-dependent values
-    fcType gt;
 };
 
 /// @brief Structural domain type
@@ -374,9 +323,6 @@ class stModelType
     double b1 = 0.0;
     double b2 = 0.0;
     double mu0 = 0.0;
-
-    // Fiber reinforcement stress
-    fibStrsType Tf;
 
     // CANN Model/UAnisoHyper_inv
     ArtificialNeuralNetMaterial paramTable;
@@ -443,11 +389,17 @@ class dmnType
 
     // General physical properties such as density, elastic modulus...
     // FIX davep double prop[maxNProp] ;
-    std::map<consts::PhysicalProperyType,double> prop;
+    std::map<consts::PhysicalPropertyType,double> prop;
     //double prop[consts::maxNProp];
 
     // Electrophysiology model
     cepModelType cep;
+
+    /// Active stress model name.
+    std::string active_stress_model_name = "";
+
+    /// Active stress model.
+    std::shared_ptr<ActiveStress> active_stress;
 
     // Structure material model
     stModelType stM;
@@ -642,7 +594,7 @@ class outputType
     OutputOptions options;
 
     // The group that this belong to (one of outType_*)
-    consts::OutputNameType grp = consts::OutputNameType::outGrp_NA;
+    consts::OutputGroupType grp = consts::OutputGroupType::NA;
 
     // Length of the outputed variable
     int l = 0;
@@ -766,24 +718,26 @@ class cplFaceType
 
     // RCR type BC
     rcrType RCR;
+
+    // svOneD: path to the per-face 1D solver input file.
+    std::string oned_input_file;
+
+    // Whether this face uses RCR (Windkessel) boundary condition.
+    bool isRCR = false;
 };
 
 //----------------------------
-// svZeroDSolverInterfaceType
+// svZeroDSolverInterfaceData
 //----------------------------
 // This class stores information used to interface to
 // the svZeroDSolver.
 //
-class svZeroDSolverInterfaceType
+class svZeroDSolverInterfaceData
 {
   public:
 
     // The path/name of the 0D solver shared library.
     std::string solver_library;
-
-    // Maps a 0D block name with a 3D face name representing the 
-    // coupling of a 0D block with a 3D face.
-    std::map<std::string,std::string> block_surface_map;
 
     // The path/name of the 0D solver JSON file.
     std::string configuration_file;
@@ -804,7 +758,32 @@ class svZeroDSolverInterfaceType
     bool has_data = false;
 
     void set_data(const svZeroDSolverInterfaceParameters& params);
-    void add_block_face(const std::string& block_name, const std::string& face_name);
+};
+
+/// \brief Stores information used to interface with svOneDSolver.
+///
+/// This class stores the global svOneDSolver interface settings read from the
+/// solver XML file. Per-face 1D input files are stored separately in
+/// cplFaceType::oned_input_file.
+class svOneDSolverInterfaceData
+{
+  public:
+    /// \brief Path to the svOneDSolver interface shared library.
+    ///
+    /// This may be provided either with the platform-specific extension
+    /// (.so/.dylib) or without it.
+    std::string solver_library;
+
+    /// \brief True if the svOneDSolver interface settings were read from XML.
+    ///
+    /// This is set to true after the svOneDSolver_interface XML element has
+    /// been parsed successfully.
+    bool has_data = false;
+
+    /// \brief Read svOneDSolver interface settings from parsed parameters.
+    ///
+    /// \param params Parsed svOneDSolver interface parameters.
+    void set_data(const svOneDSolverInterfaceParameters& params);
 };
 
 /// @brief For coupled 0D-3D problems
@@ -813,20 +792,33 @@ class cplBCType
 {
   public:
     cplBCType();
+
+    /// @brief Index of the equation that this condition is associated with.
+    unsigned int equationIndex = 0;
+
     /// @brief Is multi-domain active
     bool coupled = false;
 
     /// @brief Whether to use genBC
     bool useGenBC = false;
 
-    //  Whether to use svZeroD
+    /// @brief Whether to use svZeroD
     bool useSvZeroD = false;
 
-    //  Whether to initialize RCR from flow data
+    /// @brief Whether to use svOneD (svOneDSolver)
+    bool useSvOneD = false;
+
+    /// @brief Whether to initialize RCR from flow data
     bool initRCR = false;
 
     /// @brief Number of coupled faces
     int nFa = 0;
+
+    /// @brief Number of \c Time_dependence Coupled BCs for svZeroD (set in \c init_svZeroD).
+    int nSvZeroD_coupled_bc = 0;
+
+    /// @brief (\c iEq, \c iBc) for each svZeroD coupled BC in deterministic traversal order.
+    std::vector<std::pair<int, int>> svZeroD_coupled_bc_idxs;
 
     /// @brief Number of unknowns in the 0D domain
     int nX = 0;
@@ -838,6 +830,19 @@ class cplBCType
     consts::CplBCType schm = consts::CplBCType::cplBC_NA;
     //int schm = cplBC_NA;
 
+    /// @brief Absolute floor on the flow-rate perturbation used to
+    /// finite-difference the coupled-BC tangent dP/dQ in
+    /// \c set_bc::calc_der_cpl_bc. This is a dimensional quantity, so it must
+    /// be set consistently with the unit system of the simulation.
+    double finite_difference_absolute_perturbation = 1.0e-7;
+
+    /// @brief Flow-rate perturbation used to finite-difference the coupled-BC
+    /// tangent dP/dQ in \c set_bc::calc_der_cpl_bc, relative to the RMS coupled
+    /// flow rate. The perturbation actually applied is
+    /// \c max(rms(Q)*finite_difference_relative_perturbation,
+    /// \c finite_difference_absolute_perturbation).
+    double finite_difference_relative_perturbation = 1.0e-5;
+
     /// @brief Path to the 0D code binary file
     std::string binPath;
 
@@ -845,7 +850,11 @@ class cplBCType
     std::string commuName;
     //std::string commuName = ".CPLBC_0D_3D.tmp";
 
-    svZeroDSolverInterfaceType svzerod_solver_interface;
+    /// @brief Data structure used for coupling with svZeroD code
+    svZeroDSolverInterfaceData svzerod_solver_interface;
+
+    /// @brief Data structure used for coupling with svOneD code
+    svOneDSolverInterfaceData svOneD_solver_interface;
 
     /// @brief The name of history file containing "X"
     std::string saveName;
@@ -937,9 +946,6 @@ class mshType
     /// @brief The element type recognized by VTK format
     int vtkType = 0;
 
-    /// @brief Number of fiber directions
-    int nFn = 0;
-
     /// @brief Mesh scale factor
     double scF = 0.0;
 
@@ -978,6 +984,12 @@ class mshType
 
     /// @brief gIEN mapper from old to new
     Vector<int> otnIEN;
+
+    /// @brief all_fun::global: local nodes this process sends to master
+    std::vector<int> gatherN;
+
+    /// @brief all_fun::global (master only): global node of each gathered value
+    std::vector<int> gatherG;
 
     /// @brief Local knot pointer (NURBS)
     Array<int> INN;
@@ -1018,9 +1030,11 @@ class mshType
     /// @brief Normal vector to each nodal point (for Shells)
     Array<double> nV;
 
-    /// @brief Fiber orientations stored at the element level - used for
-    /// electrophysiology and solid mechanics
-    Array<double> fN;
+    /// @brief Fiber orientations used for electrophysiology and solid mechanics.
+    Fibers fibers;
+
+    /// @brief Deformation gradient from the unloaded configuration to the mesh.
+    Prestrain prestrain;
 
     /// @brief Parent shape functions gradient
     /// double Nx(:,:,:)
@@ -1045,6 +1059,9 @@ class mshType
 
     /// @brief Function spaces (basis)
     std::vector<fsType> fs;
+
+    /// @brief Taylor-Hood pressure basis (fs[1]) evaluated at the element's reference nodes, size (fs[1].eNoN, eNoN); set only when nFs == 2
+    Array<double> pressure_node_weights;
 
     /// @brief BSpline in different directions (NURBS)
     std::vector<bsType> bs;
@@ -1166,6 +1183,46 @@ class eqType
 
     /// @brief Accepted relative tolerance
     double tol = 0.0;
+
+    /// @name Line search settings.
+    /// @{
+
+    /// @brief Toggle line search for this equation.
+    ///
+    /// See the documentation of @ref Integrator for additional details.
+    bool line_search_enabled = false;
+
+    /// @brief Minimum decrease of the residual norm for line search.
+    ///
+    /// A step is accepted if it decreases the residual norm by at least this
+    /// fraction, relative to the norm at the start of the step.
+    ///
+    /// See the documentation of @ref Integrator for additional details.
+    double line_search_minimum_decrease = 0.0;
+
+    /// @brief Line search step reduction factor.
+    ///
+    /// If a step is rejected, the step length is multiplied by this factor for
+    /// the next trial. Must be in the range (0, 1).
+    ///
+    /// See the documentation of @ref Integrator for additional details.
+    double line_search_step_reduction_factor = 0.0;
+
+    /// @brief Line search minimum step length.
+    ///
+    /// A line search step shorter than or equal to this length is accepted
+    /// unconditionally. Must be non-negative.
+    ///
+    /// See the documentation of @ref Integrator for additional details.
+    double line_search_minimum_step_length = 0.0;
+
+    /// @brief If enabled, report line search progress to stdout.
+    ///
+    /// See the documentation of @ref Integrator for additional details.
+    bool line_search_verbose = false;
+
+
+    /// @}
 
     /// @brief Equation symbol
     std::string sym;
@@ -1442,78 +1499,143 @@ class risFaceType
     std::vector<bool> status;
 };
 
-/// @brief Unfitted Resistive Immersed surface data type
-//
+/// @brief Unfitted Resistive Immersed Surface (URIS) data type.
+///
+/// Stores the immersed valve surface geometry, motion state, distance fields,
+/// resistance parameters, and background-mesh interpolation data used by the
+/// URIS formulation.
+///
+/// ### Scaffolding
+///
+/// A scaffold is an optional auxiliary surface mesh associated with a URIS
+/// valve. It represents supporting valve structure that contributes
+/// additional resistance near the scaffold surface without being treated as a
+/// moving valve leaflet surface. When enabled, the scaffold mesh is loaded from
+/// `Scaffold_file_path`, scaled with the URIS mesh scale factor, and stored as a
+/// separate mesh. The solver computes an unsigned distance function (UDF) from
+/// background fluid mesh nodes to the scaffold and uses the closed-valve
+/// thickness parameter to apply the scaffold resistance contribution.
+///
+/// Scaffold is disabled by default. Set `Scaffold_file_path` in the
+/// `Add_URIS_mesh` input section to a VTU scaffold mesh file to enable it.
 class urisType 
 {
   public:
 
-    // Name of the URIS instance.
+    /// @brief Name of the URIS instance.
     std::string name;
 
-    // Whether any file has been saved.
+    /// @brief Whether any file has been saved.
     bool savedOnce = false;
 
-    // Total number of IB nodes.
+    /// @brief Total number of immersed boundary nodes.
     int tnNo = 0;
 
-    // Number of IB meshes.
+    /// @brief Number of immersed boundary meshes.
     int nFa = 0;
 
-    // Position coordinates (2D array: rows x columns).
+    /// @brief Valve surface position coordinates.
     Array<double> x;
 
-    // Displacement (new) (2D array).
+    /// @brief Valve position coordinates at the previous time step.
+    Array<double> x_prev;
+
+    /// @brief Valve velocity on the valve surface nodes.
+    Array<double> valve_velocity;
+
+    /// @brief Valve displacement.
     Array<double> Yd;
 
-    // Default signed distance value away from the valve.
-    double sdf_default = 1000.0;
+    /// @brief Default signed distance value away from the valve.
+    double sdf_default;
 
-    // Default distance value of the valve boundary (valve thickness).
-    double sdf_deps = 0.25;
+    /// @brief Half-valve thickness when the valve is open.
+    double sdf_deps;
 
-    // Default distance value of the valve boundary when the valve is closed.
-    double sdf_deps_close = 0.25;
+    /// @brief Half-thickness used when the valve is closed.
+    ///
+    /// Set larger than sdf_deps if the fully closed position alone is not able
+    /// to prevent backflow.
+    double sdf_deps_close;
 
-    // Displacements of the valve when it opens (3D array).
+    /// @brief Resistance value of the valve.
+    double resistance;
+
+    /// @brief Whether to invert the valve surface normal vector.
+    ///
+    /// Valve normal vectors are assumed to point downstream, so that the
+    /// downstream region has positive signed distance and the upstream region
+    /// has negative signed distance. If the input surface does not satisfy
+    /// this assumption, this flag should be set to true to flip the normals.
+    bool invert_normal;
+
+    /// @brief Whether to include the valve velocity in the RIS implementation.
+    bool include_uris_velocity = false;
+
+    /// @brief Opening positions of the valve surfaces.
     Array3<double> DxOpen;
 
-    // Displacements of the valve when it closes (3D array).
+    /// @brief Closing positions of the valve surfaces.
     Array3<double> DxClose;
 
-    // Normal vector pointing in the positive flow direction (1D array).
+    /// @brief Normal vector pointing in the positive flow direction.
     Vector<double> nrm;
 
-    // Close flag.
-    bool clsFlg = true;
+    /// @brief Close flag.
+    bool clsFlg;
 
-    // Iteration count.
+    /// @brief Iteration count.
     int cnt = 1000000;
 
-    // URIS: signed distance function of each node to the uris (1D array).
+    /// @brief Flag indicating whether the signed distance function is computed.
+    bool sdf_computed = false;
+
+    /// @brief Signed distance function indexed by background fluid mesh node.
     Vector<double> sdf;
 
-    // Mesh scale factor.
-    double scF = 1.0;
+    /// @brief Valve velocity interpolated on background fluid mesh nodes.
+    Array<double> valve_velocity_fluid;
 
-    // Mean pressure upstream.
+    /// @brief Mesh scale factor.
+    double scF;
+
+    /// @brief Mean pressure upstream.
     double meanPU = 0.0;
 
-    // Mean pressure downstream.
+    /// @brief Mean pressure downstream.
     double meanPD = 0.0;
 
-    // Relaxation factor to compute weighted averages of pressure values.
+    /// @brief Relaxation factor to compute weighted averages of pressure values.
     double relax_factor = 0.5;
 
-    // Array to store the fluid mesh elements that the uris node is in (2D array).
+    /// @brief Background fluid mesh element containing each immersed surface node.
+    ///
+    /// `elemId(0, nd)` is the mesh index `jM`, and `elemId(1, nd)` is the
+    /// element index `iEln` for the fluid element containing immersed surface
+    /// node `nd`. Set to -1 if no containing element was found on this rank.
     Array<int> elemId;
 
-    // Array to count how many times a uris node is found in the fluid mesh of a processor (1D array).
-    Vector<int> elemCounter;
+    /// @brief Per-node ownership flag set by uris_find_tetra.
+    ///
+    /// A value of 1 means this rank owns the node and is used for interpolating
+    /// its displacement. A value of 0 means another rank owns it, so this rank
+    /// skips it to avoid double-counting in the MPI_SUM gather.
+    Vector<int> localNode;
 
-    // Derived type variables
-    // IB meshes
+    /// @brief Immersed boundary meshes.
     std::vector<mshType> msh;
+
+    /// @brief Whether a scaffold mesh is enabled for this URIS instance.
+    bool scaffold_flag = false;
+
+    /// @brief Scaffold mesh data.
+    mshType scaffold_msh;
+
+    /// @brief Unsigned distance function (UDF) for the scaffold mesh.
+    Vector<double> scaffold_udf;
+
+    /// @brief Flag indicating whether the scaffold mesh UDF is computed.
+    bool scaffold_udf_computed = false;
 
 };
 
@@ -1539,14 +1661,15 @@ class ComMod {
     /// @brief Whether to averaged results
     bool saveAve = false;
 
+    /// @brief Whether to save the domain ID to every VTK file rather than to
+    /// the first one only
+    bool alwaysSaveDomainID = false;
+
     /// @brief Whether to save to VTK files
     bool saveVTK = false;
 
     /// @brief Whether any file being saved
     bool savedOnce = false;
-
-    /// @brief Whether to use separator in output
-    bool sepOutput = false;
 
     /// @brief Whether start from beginning or from simulations
     bool stFileFlag = false;
@@ -1573,7 +1696,10 @@ class ComMod {
     bool shlEq = false;
 
     /// @brief Whether PRESTRESS is being solved
-    bool pstEq = false;
+    bool compute_prestress = false;
+
+    /// @brief Whether prestrain is being solved
+    bool compute_prestrain = false;
 
     /// @brief Whether velocity-pressure based structural dynamics solver is used
     bool sstEq = false;
@@ -1602,14 +1728,19 @@ class ComMod {
     /// @brief Number of URIS surfaces (uninitialized, to be set later)
     int nUris;
 
-    /// @brief URIS resistance
-    double urisRes;
-
-    /// @brief URIS resistance when the valve is closed
-    double urisResClose;
+    /// @brief Fluid-related node mask for URIS SDF. Built once when
+    /// consistent with tnNo; rebuilt automatically if tnNo changes.
+    std::vector<bool> urisFluidNodeMask;
 
     /// @brief Whether to use precomputed state-variable solutions
     bool usePrecomp = false;
+
+    /// @brief Whether the precomputed state-variables repeat after the last slice
+    bool precompPeriodic = true;
+
+    /// @brief Whether a spatially uniform initial pressure is provided in solver.xml
+    bool have_initial_homogeneous_pressure = false;
+
     //----- int members -----//
 
     /// @brief Current domain
@@ -1694,6 +1825,8 @@ class ComMod {
     /// @brief Time
     double time = 0.0;
 
+    /// @brief Spatially uniform initial pressure used to initialize the 3D pressure field
+    double initial_homogeneous_pressure = 0.0;
 
     //----- string members -----//
 
@@ -1838,4 +1971,3 @@ class ComMod {
 };
 
 #endif
-

@@ -5,11 +5,18 @@
 
 #include "read_files.h"
 
+#include "Core/Exception.h"
+#include "FE/Common/FEException.h"
+#include "ActiveStress.h"
+#include "Fibers.h"
 #include "all_fun.h"
 #include "consts.h"
+#include "porous/darcy.h"
+#include "electrophysiology/IonicModel.h"
 #include "read_msh.h"
-#include "fft.h"
+#include "solid/mat_models.h"
 #include "vtk_xml.h"
+#include "utils.h"
 
 #include "Array.h"
 #include "CepMod.h"
@@ -18,6 +25,7 @@
 #include "fsils_api.hpp"
 #include "fils_struct.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <math.h>
@@ -29,7 +37,6 @@ namespace read_files_ns {
 #include "set_equation_props.h"
 #include "set_material_props.h"
 //#include "set_output_props.h"
-#include "set_viscosity_props.h"
 
 namespace {
 
@@ -180,12 +187,16 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
 {
   using namespace consts;
   auto bc_type = bc_params->type.value();
+  BoundaryConditionType coupled_bc_type = BoundaryConditionType::bType_Neu;
+  std::string oned_input_file;
 
   if (std::set<std::string>{"Dirichlet", "Dir"}.count(bc_type)) {
-    lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Dir)); 
+    lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Dir));
+    coupled_bc_type = BoundaryConditionType::bType_Dir; 
 
   } else if (std::set<std::string>{"Neumann", "Neu"}.count(bc_type)) {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Neu)); 
+    coupled_bc_type = BoundaryConditionType::bType_Neu;
     if ((lEq.phys == EquationType::phys_fluid) || (lEq.phys == EquationType::phys_FSI)) {
       lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_bfs));
     }
@@ -253,13 +264,22 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   // Allocate traction
   auto& com_mod = simulation->com_mod;
   lBc.h.resize(com_mod.nsd);
-
-  // [NOTE] Direction vectors can only have three values.
-  //
+  
+  // Set effective direction data.
   lBc.eDrn.resize(com_mod.nsd);
   auto effective_direction = bc_params->effective_direction();
-  for (int i = 0; i <  effective_direction.size(); i++) {
-    lBc.eDrn[i] = effective_direction[i];
+
+  if (effective_direction.size() != 0) {
+    if (effective_direction.size() != com_mod.nsd) {
+      auto effective_size = "(" + std::to_string(effective_direction.size()) + ")";
+      auto space_dim = "(" + std::to_string(com_mod.nsd) + ")";
+      svmp::raise<svmp::ParseException>("The size of the effective direction " + effective_size + 
+          " does not equal the number of space dimensions " + space_dim); 
+    }
+
+    for (int i = 0; i <  effective_direction.size(); i++) {
+      lBc.eDrn[i] = effective_direction[i];
+    }
   }
 
   auto ctmp = bc_params->time_dependence.value();
@@ -272,77 +292,200 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
       lBc.g = bc_params->value.value();
     }
 
-  } else if (ctmp == "Unsteady") { 
-    lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_ustd)); 
+  } else if (ctmp == "Unsteady") {
+    lBc.bType =
+        utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_ustd));
 
-    if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_trac))) { 
-      lBc.gt.d = com_mod.nsd;
-    } else { 
-      lBc.gt.d = 1;
+    const unsigned int n_dimensions =
+        utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_trac))
+            ? com_mod.nsd
+            : 1;
+
+    if (bc_params->temporal_values_file_path.defined()) {
+      lBc.gt = FourierInterpolation::from_time_series_file(
+          bc_params->temporal_values_file_path.value(), n_dimensions,
+          bc_params->ramp_function.value());
+    } else if (bc_params->fourier_coefficients_file_path.defined()) {
+      lBc.gt = FourierInterpolation::from_fourier_coefficients_file(
+          bc_params->fourier_coefficients_file_path.value(), n_dimensions);
+    } else {
+      throw std::runtime_error(
+          "[read_bc] Undefined data for boundary condition type '" + bc_type +
+          "'.");
     }
 
-    if (bc_params->temporal_values_file_path.defined()) { 
-      lBc.gt.lrmp = bc_params->ramp_function.value();
-      auto file_name = bc_params->temporal_values_file_path.value();
-      read_temporal_values(file_name, lBc);
-
-    } else { 
-      if (!bc_params->fourier_coefficients_file_path.defined()) { 
-        throw std::runtime_error("[read_bc] Undefined data for boundary condition type '" + bc_type + "'.");
-      }
-      lBc.gt.lrmp = false;
-      auto file_name = bc_params->fourier_coefficients_file_path.value(); 
-      read_fourier_coeff_values_file(file_name, lBc);
-    }
-
-  // There are currently two coupling methods: GenBC and svZeroDSolver.
+  // Coupling to a 0D/1D model:
+  // - GenBC / cplBC: Time_dependence Coupled without <Coupling_interface> (cplBC.fa).
+  // - svZeroDSolver: Time_dependence Coupled + <Coupling_interface> (CoupledBoundaryCondition).
+  // - svOneDSolver: Time_dependence Coupled + <Coupling_interface> (CoupledBoundaryCondition).
   //
-  // A coupling method is defined if com_mod.cplBC.schm is set.
-  //
-  } else if (ctmp == "Coupled") { 
-    lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_cpl)); 
-    com_mod.cplBC.nFa = com_mod.cplBC.nFa + 1;
-    lBc.cplBCptr = com_mod.cplBC.nFa - 1;
+  } else if (ctmp == "Coupled") {
     auto& face_name = com_mod.msh[lBc.iM].fa[lBc.iFa].name;
+    const bool svzd_iface = com_mod.cplBC.svzerod_solver_interface.has_data;
+    const bool svOneD_iface = com_mod.cplBC.svOneD_solver_interface.has_data;
+    const bool ci_set = bc_params->coupling_interface.value_set;
+    const bool ci_has_block   = ci_set && bc_params->coupling_interface.svzerod_solver_block.defined();
+    const bool ci_has_1d_file = ci_set && bc_params->coupling_interface.svoned_input_file.defined();
 
-    // The svZeroDSolver_interface parameter is defined.
-    //
-    if (com_mod.cplBC.svzerod_solver_interface.has_data) { 
-      if (!bc_params->svzerod_solver_block.defined()) {
-        std::string error_msg = std::string("The svZeroDSolver_block parameter must be defined for the 'Coupled' ") + 
-            std::string(" boundary condition for the face '") + face_name + "'.";
-        throw std::runtime_error(error_msg);
+      // Sanity check: <Coupling_interface> must define <svZeroDSolver_block>
+      if (svzd_iface || svOneD_iface) {
+      // svZeroD and/or svOneD path: route each face individually based on its
+      // <Coupling_interface> content.
+
+      if (ci_has_block && ci_has_1d_file) {
+        throw svmp::CoreException(
+          std::string("[read_bc] <Coupling_interface> on face '") + face_name +
+          "' defines both <svZeroDSolver_block> and <svOneDSolver_input_file>. "
+          "Specify exactly one per face.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
       }
-      auto block_name = bc_params->svzerod_solver_block();
-      com_mod.cplBC.svzerod_solver_interface.add_block_face(block_name, face_name);
 
-    // Assume coupling with GenBC.
-    //
-    } else if (com_mod.cplBC.schm != CplBCType::cplBC_NA) {
-      if (bc_params->svzerod_solver_block.defined()) {
-        std::string error_msg = std::string("The svZeroDSolver_block parameter cannot be defined for the 'Coupled' ") + 
-            std::string(" boundary condition for the face '") + face_name + "' when Couple_to_genBC parameters is used.";
-        throw std::runtime_error(error_msg);
+      if (ci_has_block) {
+        // 0D face: route to svZeroD.
+        if (!svzd_iface) {
+            throw svmp::CoreException(
+              std::string("[read_bc] Face '") + face_name +
+              "' specifies <svZeroDSolver_block> but no <svZeroDSolver_interface> "
+              "is defined on the equation.",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        }
+        lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_Dir));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_Neu));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_bfs));
+        lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_cpl));
+        // oned_input_file stays empty — marks this as a 0D face in the
+        // CoupledBoundaryCondition construction block below.
+
+      } else if (ci_has_1d_file) {
+        // 1D face: route to svOneD.
+        if (!svOneD_iface) {
+          throw svmp::CoreException(
+              std::string("[read_bc] Face '") + face_name +
+              "' specifies <svOneDSolver_input_file> but no <svOneDSolver_interface> "
+              "is defined on the equation.",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        }
+        oned_input_file = bc_params->coupling_interface.svoned_input_file.value();
+
+        // svOneD now uses the CoupledBoundaryCondition interface (same flags as svZeroD).
+        lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_Dir));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_Neu));
+        lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_bfs));
+        lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_cpl));
+        // cplBCptr stays -1; coupled_bc is constructed in the block below.
+
+        if (com_mod.cplBC.schm == CplBCType::cplBC_NA) {
+          throw svmp::CoreException(
+              std::string("[read_bc] A coupling method (e.g. svOneDSolver_interface coupling_type) "
+                          "must be defined for Time_dependence Coupled on face '") +
+              face_name + "'.",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        }
+
+      } else {
+        // <Coupling_interface> is present but has neither field, or is absent entirely.
+        if (ci_set) {
+          throw svmp::CoreException(
+              std::string("[read_bc] <Coupling_interface> on face '") + face_name +
+              "' must define either <svZeroDSolver_block> (for 0D coupling) or "
+              "<svOneDSolver_input_file> (for 1D coupling).",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        }
+
+        if (svzd_iface) {
+          throw svmp::CoreException(
+              std::string("[read_bc] With <svZeroDSolver_interface>, each svZeroD-coupled face needs "
+                          "<Coupling_interface> with <svZeroDSolver_block> "
+                          "(Time_dependence Coupled) on face '") +
+              face_name + "'.",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        } else {
+          throw svmp::CoreException(
+              std::string("[read_bc] With <svOneDSolver_interface>, each 1D-coupled face needs "
+                          "<Coupling_interface> with <svOneDSolver_input_file> "
+                          "(Time_dependence Coupled) on face '") +
+              face_name + "'.",
+              svmp::StatusCode::InvalidArgument,
+              __FILE__,
+              __LINE__,
+              __func__);
+        }
+      }
+    } else {
+      // genBC / cplBC path: no svZeroD or svOneD interface defined.
+      if (bc_params->coupling_interface.value_set) {
+        throw svmp::CoreException(
+            "[read_bc] <Coupling_interface> is only valid when <svZeroDSolver_interface> or "
+            "<svOneDSolver_interface> is defined on the equation.",
+            svmp::StatusCode::InvalidArgument,
+            __FILE__,
+            __LINE__,
+            __func__);
       }
 
-    } else { 
-      std::string error_msg = std::string("A coupling method must be defined for the 'Coupled' ") + 
-            std::string(" boundary condition parameter for face '") + face_name + "'.";
-      throw std::runtime_error(error_msg);
+      lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_cpl));
+      com_mod.cplBC.nFa = com_mod.cplBC.nFa + 1;
+      lBc.cplBCptr = com_mod.cplBC.nFa - 1;
+
+      if (com_mod.cplBC.schm == CplBCType::cplBC_NA) {
+        throw svmp::CoreException(
+            std::string("[read_bc] A coupling method (e.g. Couple_to_genBC) must be defined for Time_dependence "
+                        "Coupled on face '") +
+            face_name + "'.",
+            svmp::StatusCode::InvalidArgument,
+            __FILE__,
+            __LINE__,
+            __func__);
+      }
     }
 
-  } else if (ctmp == "Resistance") { 
+  } else if (ctmp == "Resistance") {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_res)); 
     if (!utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu))) { 
-      throw std::runtime_error("[read_bc] Resistance is only defined for Neu BC.");
+      throw svmp::CoreException(
+          "[read_bc] Resistance is only defined for Neu BC.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
 
     if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Robin))) { 
-      throw std::runtime_error("[read_bc] Resistance is not defined for Robin BC.");
+      throw svmp::CoreException(
+          "[read_bc] Resistance is not defined for Robin BC.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
 
     if (std::set<EquationType>{Equation_fluid,Equation_FSI,Equation_CMM}.count(lEq.phys) == 0) {
-      throw std::runtime_error("[read_bc] Resistance is only defined for fluid/CMM/SI equations.");
+      throw svmp::CoreException(
+          "[read_bc] Resistance is only defined for fluid/CMM/SI equations.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
 
     lBc.r = bc_params->value.value();
@@ -354,11 +497,21 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   } else if (std::set<std::string>{"RCR", "Windkessel"}.count(ctmp)) {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_RCR)); 
     if (!utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu))) { 
-      throw std::runtime_error("[read_bc] RCR BC is only defined for Neu BC.");
+      throw svmp::CoreException(
+          "[read_bc] RCR BC is only defined for Neu BC.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
 
     if (std::set<EquationType>{Equation_fluid,Equation_FSI,Equation_CMM}.count(lEq.phys) == 0) {
-      throw std::runtime_error("[read_bc] Resistance is only defined for fluid/CMM/FSI equations.");
+      throw svmp::CoreException(
+          "[read_bc] Resistance is only defined for fluid/CMM/FSI equations.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
 
     lBc.RCR.Rp = bc_params->rcr.proximal_resistance.value();
@@ -367,8 +520,14 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
     lBc.RCR.Pd = bc_params->rcr.distal_pressure.value();
     lBc.RCR.Xo = bc_params->rcr.initial_pressure.value();
 
-    if (com_mod.cplBC.schm != CplBCType::cplBC_NA || com_mod.cplBC.xo.size() != 0) {
-      throw std::runtime_error("[read_bc] RCR cannot be used in conjunction with cplBC.");
+    if ((com_mod.cplBC.schm != CplBCType::cplBC_NA && !com_mod.cplBC.useSvOneD && !com_mod.cplBC.useSvZeroD) ||
+        com_mod.cplBC.xo.size() != 0) {
+      throw svmp::CoreException(
+          "[read_bc] An RCR boundary condition can only be used when coupled with the svOneDsolver.",
+          svmp::StatusCode::InvalidArgument,
+          __FILE__,
+          __LINE__,
+          __func__);
     }
     com_mod.cplBC.nFa = com_mod.cplBC.nFa + 1;
     lBc.cplBCptr = com_mod.cplBC.nFa - 1;
@@ -377,7 +536,7 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   //   S p a t i a l  ////
   ////////////////////////
 
-  } else if (ctmp == "Spatial") { 
+  } else if (ctmp == "Spatial") {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_gen)); 
     if (!utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu))) { 
       throw std::runtime_error("[read_bc] Spatial BC is only defined for Neu BC.");
@@ -401,7 +560,7 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   //   G e n e r a l  ////
   ////////////////////////
 
-  } else if (ctmp == "General") { 
+  } else if (ctmp == "General") {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_gen)); 
     int iM = lBc.iM;
     int iFa = lBc.iFa;
@@ -474,18 +633,171 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
         "[read_bc] Tissue_support is only valid on a Type = CMM boundary condition.");
   }
 
+  
+  // Coupled BC (svZeroDSolver or svOneDSolver via CoupledBoundaryCondition)
+  bool is_coupled_dir = false;
+  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
+
+    // Get associated face name
+    const auto& face_name = com_mod.msh[lBc.iM].fa[lBc.iFa].name;
+
+    // Sanity check: CoupledBoundaryCondition must be Dirichlet or Neumann
+    if (coupled_bc_type != BoundaryConditionType::bType_Dir &&
+        coupled_bc_type != BoundaryConditionType::bType_Neu) {
+      throw std::runtime_error(
+          std::string("[read_bc] CoupledBoundaryCondition requires boundary <Type> Dirichlet or Neumann on face '") +
+          face_name + "'.");
+    }
+
+    const bool is_svOneD_face = !oned_input_file.empty();
+    
+    if (is_svOneD_face) {
+      // ------------------------------------------------------------------
+      // svOneD path: construct CoupledBoundaryCondition with empty
+      // block_name and store the 1D input file path.
+      // ------------------------------------------------------------------
+
+      // Sanity check: only fluid, FSI, or CMM physics supported
+      const auto cpl_phys = lEq.phys;
+      if (cpl_phys != Equation_fluid && cpl_phys != Equation_FSI && cpl_phys != Equation_CMM) {
+        throw std::runtime_error(
+            std::string("[read_bc] CoupledBoundaryCondition (svOneDSolver) is only supported for "
+                        "fluid, FSI, or CMM physics on face '") +
+            face_name + "'.");
+      }
+
+      lBc.coupled_bc = CoupledBoundaryCondition(coupled_bc_type, com_mod.msh[lBc.iM].fa[lBc.iFa],
+                                                com_mod.msh[lBc.iM].fa[lBc.iFa].name,
+                                                /*block_name=*/"", lEq.phys, /*follower_pressure_load=*/false);
+      lBc.coupled_bc.set_oned_input_file(oned_input_file);
+
+      // Read optional pressure ramp parameters for 1D coupling initialization.
+      if (bc_params->coupling_interface.coupling_ramp_steps.defined() &&
+          bc_params->coupling_interface.coupling_ramp_steps.value() > 0) {
+        int    ramp_steps = bc_params->coupling_interface.coupling_ramp_steps.value();
+        double ramp_P_ref = bc_params->coupling_interface.coupling_ramp_ref_pressure.defined()
+                            ? bc_params->coupling_interface.coupling_ramp_ref_pressure.value()
+                            : 0.0;
+        lBc.coupled_bc.set_oned_ramp(ramp_steps, ramp_P_ref);
+      }
+
+      // Read optional under-relaxation factor for DIR coupling pressure.
+      if (bc_params->coupling_interface.coupling_relax_factor.defined()) {
+        double omega = bc_params->coupling_interface.coupling_relax_factor.value();
+        lBc.coupled_bc.set_oned_relax_factor(omega);
+      }
+
+    } else if (com_mod.cplBC.svzerod_solver_interface.has_data) {
+
+      // Get block name
+      const std::string zd_block = bc_params->coupling_interface.svzerod_solver_block.value();
+
+      // Get follower pressure load flag if defined
+      bool cpl_flwP = false;
+      if (lEq.phys == Equation_struct || lEq.phys == Equation_ustruct) {
+        cpl_flwP = bc_params->follower_pressure_load.value();
+      }
+
+      // Sanity check: CoupledBoundaryCondition is only supported for struct, ustruct, fluid, FSI, or CMM physics
+      const auto cpl_phys = lEq.phys;
+      if (cpl_phys != Equation_struct && cpl_phys != Equation_ustruct && cpl_phys != Equation_fluid &&
+          cpl_phys != Equation_FSI && cpl_phys != Equation_CMM) {
+        throw std::runtime_error(
+            std::string("[read_bc] CoupledBoundaryCondition (svZeroDSolver) is only supported for struct, ustruct, fluid, FSI, or CMM physics on face '") +
+            face_name + "'.");
+      }
+
+      // Sanity check: Follower pressure load must be used for 0D coupling with struct/ustruct
+      if ((cpl_phys == Equation_struct || cpl_phys == Equation_ustruct) && !cpl_flwP) {
+        throw std::runtime_error(
+            std::string("[read_bc] Follower pressure load must be used for 0D coupling with struct/ustruct on face '") +
+            face_name + "'.");
+      }
+
+      // Get cap face VTP file name if defined
+      std::string zd_cap;
+      bool use_cap = false;
+      if (bc_params->coupling_interface.chamber_cap_surface.defined()) {
+        zd_cap = bc_params->coupling_interface.chamber_cap_surface.value();
+        use_cap = true;
+      }
+
+      if (use_cap) {
+        lBc.coupled_bc = CoupledBoundaryCondition(coupled_bc_type, com_mod.msh[lBc.iM].fa[lBc.iFa],
+                                                   com_mod.msh[lBc.iM].fa[lBc.iFa].name, zd_block, zd_cap,
+                                                   lEq.phys, cpl_flwP);
+      } else {
+        lBc.coupled_bc = CoupledBoundaryCondition(coupled_bc_type, com_mod.msh[lBc.iM].fa[lBc.iFa],
+                                                   com_mod.msh[lBc.iM].fa[lBc.iFa].name, zd_block, lEq.phys,
+                                                   cpl_flwP);
+      }
+
+      // Read optional pressure ramp parameters for 0D coupling initialization.
+      if (bc_params->coupling_interface.coupling_ramp_steps.defined() &&
+          bc_params->coupling_interface.coupling_ramp_steps.value() > 0) {
+        int    ramp_steps = bc_params->coupling_interface.coupling_ramp_steps.value();
+        double ramp_P_ref = bc_params->coupling_interface.coupling_ramp_ref_pressure.defined()
+                            ? bc_params->coupling_interface.coupling_ramp_ref_pressure.value()
+                            : 0.0;
+        lBc.coupled_bc.set_oned_ramp(ramp_steps, ramp_P_ref);
+      }
+
+      // Read optional under-relaxation factor for 0D coupling.
+      if (bc_params->coupling_interface.coupling_relax_factor.defined()) {
+        double omega = bc_params->coupling_interface.coupling_relax_factor.value();
+        lBc.coupled_bc.set_oned_relax_factor(omega);
+      }
+
+    } else {
+      throw std::runtime_error(
+          std::string("[read_bc] bType_Coupled is set on face '") + face_name +
+          "' but neither svZeroDSolver_interface nor svOneDSolver_interface is defined.");
+    }
+
+    // Coupled DIR BCs (svZeroD or svOneD) receive a volumetric flow rate Q
+    // [m^3/s], not a velocity [m/s]. Require the user to explicitly set
+    // <Impose_flux>true</Impose_flux> so that bc_ini normalizes gx(a) = 1/area
+    // and set_bc_dir_l applies velocity = (Q/area) * nV.
+    if (coupled_bc_type == BoundaryConditionType::bType_Dir) {
+      if (!bc_params->impose_flux.value()) {
+        throw svmp::CoreException(
+            std::string("[read_bc] Dirichlet Coupled boundary condition on face '") +
+            face_name + "' receives a volumetric flow rate Q from the downstream "
+            "0D/1D solver, not a velocity. Set <Impose_flux>true</Impose_flux> "
+            "for this boundary so Q is normalized by the face area before applying "
+            "the boundary velocity.",
+            svmp::StatusCode::InvalidArgument,
+            __FILE__,
+            __LINE__,
+            __func__);
+      }
+
+      is_coupled_dir = true;
+    }
+
+  }
+
   // To impose value or flux
   bool ltmp = bc_params->impose_flux.value();
   if (ltmp) {
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_flx)); 
   }
 
-  // To zero-out perimeter or not. Default is .true. for Dir/CMM
+  // To zero-out perimeter or not. Default is .true. for Dir/CMM and Coupled-DIR.
+  // For Coupled-DIR BCs, bType_Dir is cleared, but we still need bType_zp so that
+  // bc_ini zeros shared perimeter nodes before normalising gx.  Without bType_zp,
+  // gx = 1/full_area and the wall BC later zeros perimeter nodes, reducing the
+  // effective flux to Q*(interior_area/full_area) instead of Q.
   //
   ltmp = false; 
-  ltmp = utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Dir));
+  ltmp = utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Dir)) || is_coupled_dir;
+
   if (bc_params->zero_out_perimeter.defined()) {
     ltmp = bc_params->zero_out_perimeter.value();
+  }
+
+  if (is_coupled_dir) {
+    ltmp = true;
   }
   
   lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_zp));
@@ -580,10 +892,11 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
     }
   }
 
-  //  For Neumann BC, is load vector changing with deformation (follower pressure)
+  //  For Neumann or Coupled BC, is load vector changing with deformation (follower pressure)
   //
   lBc.flwP = false;
-  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu))) {
+  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu)) ||
+      utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
     if (lEq.phys == Equation_struct || lEq.phys == Equation_ustruct) {
       lBc.flwP = bc_params->follower_pressure_load.value();
     }
@@ -593,7 +906,7 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
   //
   lBc.masN = 0;
 
-  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu))) {
+  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Neu)) || utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
     ltmp = false;
     lBc.bType = utils::ibclr(lBc.bType, enum_int(BoundaryConditionType::bType_undefNeu));
     ltmp = bc_params->undeforming_neu_face.value();
@@ -951,16 +1264,18 @@ void read_bf(ComMod& com_mod, BodyForceParameters* bf_params, bfType& lBf)
   // Unsteady //
 
   } else if (time_dependence == "unsteady") {
-    lBf.bType = utils::ibset(lBf.bType, enum_int(BodyForceType::bfType_ustd)); 
-    lBf.bt.d = lBf.dof;
+    lBf.bType = utils::ibset(lBf.bType, enum_int(BodyForceType::bfType_ustd));
+
     if (bf_params->temporal_values_file_path.defined()) {
-      lBf.bt.lrmp = bf_params->ramp_function.value();
-      auto file_name = bf_params->temporal_values_file_path.value();
-      read_temporal_values(file_name, lBf);
+      lBf.bt = FourierInterpolation::from_time_series_file(
+          bf_params->temporal_values_file_path.value(), lBf.dof,
+          bf_params->ramp_function.value());
+    } else if (bf_params->fourier_coefficients_file_path.defined()) {
+      lBf.bt = FourierInterpolation::from_fourier_coefficients_file(
+          bf_params->fourier_coefficients_file_path.value(), lBf.dof);
     } else {
-      lBf.bt.lrmp = false;
-      auto fTmp = bf_params->fourier_coefficients_file_path.value();
-      read_fourier_coeff_values_file(fTmp, lBf);
+      throw std::runtime_error("No temporal values or Fourier coefficients "
+                               "file provided for unsteady body force.");
     }
 
   // Spatial //
@@ -1029,51 +1344,100 @@ void read_cep_domain(Simulation* simulation, EquationParameters* eq_params, Doma
   } catch (const std::out_of_range& exception) {
     throw std::runtime_error("[read_cep_domain] Unknown model type '" + model_str + "'.");
   }
-  
-  // Set model parameters based on model type.
-  //
-  lDmn.cep.nG = 0;
+
   lDmn.cep.cepType = model_type;
 
-  switch (model_type) {
-    case ElectrophysiologyModelType::AP: 
-    case ElectrophysiologyModelType::FN:
-      lDmn.cep.nX = 2;
-    break;
+  // Setup the ionic models.
+  {
+    const std::string model_name = cep_model_type_to_name.at(model_type);
 
-    case ElectrophysiologyModelType::BO:
-      lDmn.cep.nX = 4;
-    break;
+    lDmn.cep.ionic_model = IonicModelFactory::create(model_name);
+    lDmn.cep.ionic_model->read_parameters(
+        *domain_params->ionic_models.at(model_name));
 
-    case ElectrophysiologyModelType::TTP:
-      lDmn.cep.nX = 7;
-      lDmn.cep.nG = 12;
-    break;
-
-    default: 
-    break;
+    // Set model parameters based on the instantiated ionic model.
+    lDmn.cep.nX = lDmn.cep.ionic_model->nX();
+    lDmn.cep.nG = lDmn.cep.ionic_model->nG();
   }
-  
+
   // Set the maximum number of dof for cellular activation model.
   auto& cep_mod = simulation->get_cep_mod();
   if (cep_mod.nXion < lDmn.cep.nX + lDmn.cep.nG) {
     cep_mod.nXion = lDmn.cep.nX + lDmn.cep.nG;
   } 
 
-  // Set conductivity.
+  // Isotropic and directional conductivity contributions
+  const bool isotropic_defined =
+      domain_params->isotropic_conductivity.defined();
+  const bool fiber_defined = domain_params->fiber_conductivity.defined();
+  const bool sheet_defined = domain_params->sheet_conductivity.defined();
+  const bool sheet_normal_defined =
+      domain_params->sheet_normal_conductivity.defined();
+
+  svmp::throw_if<svmp::ParseException>(
+      !isotropic_defined && !fiber_defined,
+      "[read_cep_domain] CEP domains require Isotropic_conductivity, "
+      "Fiber_conductivity, or both.");
+  svmp::throw_if<svmp::ParseException>(
+      sheet_defined && !fiber_defined,
+      "[read_cep_domain] Sheet_conductivity cannot be specified without "
+      "Fiber_conductivity.");
+  svmp::throw_if<svmp::ParseException>(
+      sheet_normal_defined && !sheet_defined,
+      "[read_cep_domain] Sheet_normal_conductivity cannot be specified "
+      "without Sheet_conductivity.");
+
   lDmn.cep.Diso = domain_params->isotropic_conductivity();
 
-  // Set the number of fiber directions (nFn) determined by the
-  // given number of anisotropic conductivity values.
-  lDmn.cep.nFn = domain_params->anisotropic_conductivity.size(); 
-  if (lDmn.cep.nFn == 0) { 
-    lDmn.cep.nFn = 1;
+  const int num_conductivities = static_cast<int>(fiber_defined) +
+      static_cast<int>(sheet_defined) +
+      static_cast<int>(sheet_normal_defined);
+  lDmn.cep.D.resize(num_conductivities);
+  if (fiber_defined) {
+    lDmn.cep.D[0] = domain_params->fiber_conductivity();
+  }
+  if (sheet_defined) {
+    lDmn.cep.D[1] = domain_params->sheet_conductivity();
+  }
+  if (sheet_normal_defined) {
+    lDmn.cep.D[2] = domain_params->sheet_normal_conductivity();
   }
 
-  // Set the anisotropic conductivity values. 
-  lDmn.cep.Dani.resize(lDmn.cep.nFn);
-  for (int i = 0; i < domain_params->anisotropic_conductivity.size(); i++) {
-    lDmn.cep.Dani[i] = domain_params->anisotropic_conductivity[i];
+  // Directional conductivity must fit each mesh this domain can apply to,
+  // and non-fiber meshes need fiber directions when any D[i] term is present.
+  if (lDmn.cep.D.size() != 0) {
+    auto& com_mod = simulation->get_com_mod();
+    for (int iM = 0; iM < com_mod.nMsh; iM++) {
+      auto& msh = com_mod.msh[iM];
+
+      bool domain_applies = false;
+      if (lDmn.Id == -1) {
+        domain_applies = true;
+      } else if (msh.eId.size() != 0) {
+        for (int e = 0; e < msh.gnEl; e++) {
+          if (utils::btest(msh.eId[e], lDmn.Id)) {
+            domain_applies = true;
+            break;
+          }
+        }
+      }
+      if (!domain_applies) {
+        continue;
+      }
+
+      const int insd = msh.lFib ? 1 : com_mod.nsd;
+      svmp::throw_if<svmp::ParseException>(
+          lDmn.cep.D.size() > insd,
+          "[read_cep_domain] CEP domain " + std::to_string(lDmn.Id) +
+              " defines " + std::to_string(lDmn.cep.D.size()) +
+              " directional conductivity value(s), but mesh '" + msh.name +
+              "' supports at most " + std::to_string(insd) + ".");
+      svmp::throw_if<svmp::ParseException>(
+          !msh.lFib && !msh.fibers.has_fibers(),
+          "[read_cep_domain] Directional conductivity requires fiber "
+          "directions on mesh '" +
+              msh.name + "'.");
+    }
   }
 
   // Set myocardium zone id.
@@ -1092,44 +1456,14 @@ void read_cep_domain(Simulation* simulation, EquationParameters* eq_params, Doma
     }
   }
 
-  // Set Ttp parameters.
-  std::map<Parameter<double>*,double*> simple_ttp_params{
-    {&domain_params->G_Na,  &lDmn.cep.ttp.G_Na},
-    {&domain_params->G_Kr,  &lDmn.cep.ttp.G_Kr},
-    {&domain_params->G_CaL, &lDmn.cep.ttp.G_CaL},
-    {&domain_params->G_Ks,  &lDmn.cep.ttp.G_Ks},
-    {&domain_params->G_to,  &lDmn.cep.ttp.G_to},
-  };
-
-  for (auto& [param, value] : simple_ttp_params) {
-    if (param->defined()) {
-      *value = param->value();
-    }
-  }
-
-  if (model_type == ElectrophysiologyModelType::TTP) {
-    lDmn.cep.ttp.set_initial_conditions(domain_params->ttp_initial_conditions);
-  }
-
-  // Set stimulus parameters. 
+  // Set stimulus parameters. A domain may define zero, one, or several
+  // <Stimulus> elements; each is stored as an independent runtime stimulus.
   //
-  lDmn.cep.Istim.A  = 0.0;
-  lDmn.cep.Istim.Ts = 99999.0;
-  lDmn.cep.Istim.CL = 99999.0;
-  lDmn.cep.Istim.Td = 0.0;
-
-  if (domain_params->stimulus.defined()) { 
-    auto& stimulus_params = domain_params->stimulus;
-    lDmn.cep.Istim.A = stimulus_params.amplitude.value();
-    if (!utils::is_zero(lDmn.cep.Istim.A)) {
-      lDmn.cep.Istim.Ts = stimulus_params.start_time.value();
-      lDmn.cep.Istim.Td = stimulus_params.duration.value();
-      if (stimulus_params.cycle_length.defined()) { 
-        lDmn.cep.Istim.CL = stimulus_params.cycle_length.value();
-      } else {
-        lDmn.cep.Istim.CL = simulation->nTs * simulation->com_mod.dt; 
-      }
-    }
+  const double default_cycle_length = simulation->nTs * simulation->com_mod.dt;
+  for (const auto& stim_params : domain_params->stimuli) {
+    stimType stim;
+    stim.read_parameters(*stim_params, simulation->com_mod.nsd, default_cycle_length);
+    lDmn.cep.Istim.push_back(stim);
   }
 
   // Dual time step for cellular activation model.
@@ -1141,7 +1475,7 @@ void read_cep_domain(Simulation* simulation, EquationParameters* eq_params, Doma
 
   // Set time integrator.
   //
-  TimeIntegratioType time_integration_type;
+  TimeIntegrationType time_integration_type;
   auto ode_solver_str = domain_params->ode_solver.value();
   std::transform(ode_solver_str.begin(), ode_solver_str.end(), ode_solver_str.begin(), ::tolower);
   try {
@@ -1151,11 +1485,7 @@ void read_cep_domain(Simulation* simulation, EquationParameters* eq_params, Doma
   }
   lDmn.cep.odes.tIntType = time_integration_type;
 
-  if ((lDmn.cep.odes.tIntType == TimeIntegratioType::CN2) && (lDmn.cep.cepType == ElectrophysiologyModelType::TTP)) {
-    throw std::runtime_error("[read_cep_domain] Implicit time integration for tenTusscher-Panfilov model can give unexpected results. Use FE or RK4 instead");
-  }
-
-  if (lDmn.cep.odes.tIntType == TimeIntegratioType::CN2) {
+  if (lDmn.cep.odes.tIntType == TimeIntegrationType::CN2) {
     lDmn.cep.odes.maxItr = 5;
     lDmn.cep.odes.absTol = 1e-8;
     lDmn.cep.odes.relTol = 1e-4;
@@ -1164,7 +1494,7 @@ void read_cep_domain(Simulation* simulation, EquationParameters* eq_params, Doma
     lDmn.cep.odes.relTol = domain_params->relative_tolerance.value();
   }
 
-  if (domain_params->feedback_parameter_for_stretch_activated_currents.defined() && cep_mod.cem.cpld) { 
+  if (domain_params->feedback_parameter_for_stretch_activated_currents.defined()) {
     lDmn.cep.Ksac = domain_params->feedback_parameter_for_stretch_activated_currents.value();
   } else {
     lDmn.cep.Ksac = 0.0;
@@ -1236,37 +1566,16 @@ void read_cep_equation(CepMod* cep_mod, Simulation* simulation, EquationParamete
   }
 }
 
-//--------------------------------
-// read_cplbc_initialization_file
-//--------------------------------
-// Read the float values for a cplBC initialzation.
-//
-void read_cplbc_initialization_file(const std::string& file_name, cplBCType& cplBC) 
-{
-  std::ifstream init_file;
-  init_file.open(file_name);
-  if (!init_file.is_open()) {
-    throw std::runtime_error("Failed to open the cplBC initialization file '" + file_name + "'.");
-  }
+/**
+ * @brief Read parameters related to active stress.
+ */
+void read_active_stress(dmnType &lDmn, DomainParameters *domain_params) {
+  if (domain_params->active_stress.defined()) {
+    const std::string name = domain_params->active_stress.get_model_name();
 
-  double value;
-  std::string str_value;
-  int n = 0;
-
-  while (init_file >> value) {
-    if (n == cplBC.nX) { 
-      throw std::runtime_error("The number of values in the cplBC initialization file '" + file_name + 
-         "' is larger than the number of values given in the Couple_to_cplBC 'Number_of_unknowns' parameter (" + 
-         std::to_string(cplBC.nX) + ").");
-    }
-    cplBC.xo[n] = value;
-    n += 1;
-  }
-
-  if (n < cplBC.nX) { 
-    throw std::runtime_error("The number of values in the cplBC initialization file '" + file_name + 
-      "' (" + std::to_string(n) + ") is smaller than the number of values given in the Couple_to_cplBC 'Number_of_unknowns' parameter (" + 
-      std::to_string(cplBC.nX) + ").");
+    lDmn.active_stress_model_name = name;
+    lDmn.active_stress = ActiveStressFactory::create(name);
+    lDmn.active_stress->read_parameters(domain_params->active_stress);
   }
 }
 
@@ -1359,59 +1668,59 @@ void read_domain(Simulation* simulation, EquationParameters* eq_params, eqType& 
         auto prop = propList[iProp][iPhys];
 
         switch (prop) {
-          case PhysicalProperyType::backflow_stab:
+          case PhysicalPropertyType::backflow_stab:
             rtmp = domain_params->backflow_stabilization_coefficient.value();
           break;
 
-          case PhysicalProperyType::conductivity:
+          case PhysicalPropertyType::conductivity:
             rtmp = domain_params->conductivity.value();
           break;
 
-          case PhysicalProperyType::ctau_C:
+          case PhysicalPropertyType::ctau_C:
             rtmp = domain_params->continuity_stabilization_coefficient.value(); 
           break;
 
-          case PhysicalProperyType::ctau_M:
+          case PhysicalPropertyType::ctau_M:
             rtmp = domain_params->momentum_stabilization_coefficient.value();
           break;
 
-          case PhysicalProperyType::damping:
+          case PhysicalPropertyType::damping:
             rtmp = domain_params->mass_damping.value();
           break;
 
-          case PhysicalProperyType::elasticity_modulus:
+          case PhysicalPropertyType::elasticity_modulus:
             rtmp = domain_params->elasticity_modulus.value();
           break;
 
-          case PhysicalProperyType::f_x:
+          case PhysicalPropertyType::f_x:
             rtmp = domain_params->force_x.value();
           break;
 
-          case PhysicalProperyType::f_y:
+          case PhysicalPropertyType::f_y:
             rtmp = domain_params->force_y.value();
           break;
 
-          case PhysicalProperyType::f_z:
+          case PhysicalPropertyType::f_z:
             rtmp = domain_params->force_z.value();
           break;
 
-          case PhysicalProperyType::fluid_density:
-            if (lEq.phys == EquationType::phys_CMM) {
+          case PhysicalPropertyType::fluid_density:
+            if (lEq.phys == EquationType::phys_CMM || lEq.phys == EquationType::phys_darcy) {
               rtmp = domain_params->fluid_density.value();
             } else {
               rtmp = domain_params->density.value();
             }
           break;
 
-          case PhysicalProperyType::poisson_ratio:
+          case PhysicalPropertyType::poisson_ratio:
             rtmp = domain_params->poisson_ratio.value();
           break;
 
-          case PhysicalProperyType::shell_thickness:
+          case PhysicalPropertyType::shell_thickness:
             rtmp = domain_params->shell_thickness.value();
           break;
 
-          case PhysicalProperyType::solid_density:
+          case PhysicalPropertyType::solid_density:
             if (lEq.phys == EquationType::phys_CMM) {
               rtmp = domain_params->solid_density.value();
             } else {
@@ -1419,12 +1728,24 @@ void read_domain(Simulation* simulation, EquationParameters* eq_params, eqType& 
             }
           break;
 
-          case PhysicalProperyType::source_term:
+          case PhysicalPropertyType::source_term:
             rtmp = domain_params->source_term.value();
           break;
 
-          case PhysicalProperyType::inverse_darcy_permeability:
-            rtmp = domain_params->inverse_darcy_permeability.value();
+          case PhysicalPropertyType::brinkman_inverse_permeability:
+            rtmp = domain_params->brinkman_inverse_permeability.value();
+          break;
+
+          case PhysicalPropertyType::darcy_permeability:
+            rtmp = domain_params->darcy_permeability.value();
+          break;
+
+          case PhysicalPropertyType::darcy_compressibility:
+            rtmp = domain_params->darcy_compressibility.value();
+          break;
+
+          case PhysicalPropertyType::darcy_fluid_viscosity:
+            rtmp = domain_params->darcy_fluid_viscosity.value();
           break;
         }
 
@@ -1436,17 +1757,26 @@ void read_domain(Simulation* simulation, EquationParameters* eq_params, eqType& 
         read_cep_domain(simulation, eq_params, domain_params, lEq.dmn[iDmn]);
      }
 
+     // Read active stress parameters
+     if (supports_active_stress(lEq.dmn[iDmn].phys)) {
+       read_active_stress(lEq.dmn[iDmn], domain_params);
+     }
+
      // Read material/constitutive model parameters for nonlinear
      // elastodynamics simulations (both solids and shells)
      //
-     if ( (lEq.dmn[iDmn].phys == EquationType::phys_shell) || 
-          (lEq.dmn[iDmn].phys == EquationType::phys_struct) || 
-          (lEq.dmn[iDmn].phys == EquationType::phys_ustruct)) { 
-        read_mat_model(simulation, eq_params, domain_params, lEq.dmn[iDmn]);
-        if (utils::is_zero(lEq.dmn[iDmn].stM.Kpen) && lEq.dmn[iDmn].phys == EquationType::phys_struct) { 
-          //err = "Incompressible struct is not allowed. Use "//  "penalty method or ustruct"
-          throw std::runtime_error("An incompressible material model is not allowed for 'struct' physics; use penalty method or ustruct."); 
-        }
+     if ((lEq.dmn[iDmn].phys == EquationType::phys_shell) ||
+         (lEq.dmn[iDmn].phys == EquationType::phys_struct) ||
+         (lEq.dmn[iDmn].phys == EquationType::phys_ustruct)) {
+       read_mat_model(simulation, eq_params, domain_params, lEq.dmn[iDmn]);
+       if (utils::is_zero(lEq.dmn[iDmn].stM.Kpen) &&
+           lEq.dmn[iDmn].phys == EquationType::phys_struct) {
+         // err = "Incompressible struct is not allowed. Use "//  "penalty
+         // method or ustruct"
+         throw std::runtime_error(
+             "An incompressible material model is not allowed for 'struct' "
+             "physics; use penalty method or ustruct.");
+       }
      }
 
      // Set parameters for a fluid viscosity model.
@@ -1482,6 +1812,21 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
   lEq.tol = eq_params->tolerance.value();
   lEq.expl_geom_cpl = eq_params->explicit_geometric_coupling.value();
 
+  auto &line_search_params = eq_params->line_search;
+
+  // If the line search element is present, enable line search for this equation
+  // and set its parameters. Line search is disabled by default.
+  if (line_search_params.defined()) {
+    lEq.line_search_enabled = true;
+    lEq.line_search_minimum_decrease =
+        line_search_params.minimum_decrease.value();
+    lEq.line_search_step_reduction_factor =
+        line_search_params.step_reduction_factor.value();
+    lEq.line_search_minimum_step_length =
+        line_search_params.minimum_step_length.value();
+    lEq.line_search_verbose = line_search_params.verbose.value();
+  }
+
   // Initialize coupled BC.
   //
   auto& chnl_mod = simulation->chnl_mod;
@@ -1495,16 +1840,44 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
       cplBC.useGenBC = true;
       cplbc_type_str = eq_params->couple_to_genBC.type.value();
 
-    } else if (eq_params->svzerodsolver_interface_parameters.defined()) {
-      cplBC.useSvZeroD = true;
-      cplbc_type_str = eq_params->svzerodsolver_interface_parameters.coupling_type.value();
-      cplBC.svzerod_solver_interface.set_data(eq_params->svzerodsolver_interface_parameters);
+    } else {
+      // Allow svZeroDSolver_interface and svOneDSolver_interface to coexist
+      // (mixed coupling: some faces go to 0D, others to 1D).
+      //
+      // Processing order: svZeroD first, then svOneD.
+      // cplbc_type_str is set by whichever interface is processed first;
+      // the second interface must match that type.
+      if (eq_params->svzerodsolver_interface_parameters.defined()) {
+        cplBC.useSvZeroD = true;
+        cplbc_type_str = eq_params->svzerodsolver_interface_parameters.coupling_type.value();
+        cplBC.svzerod_solver_interface.set_data(eq_params->svzerodsolver_interface_parameters);
+        cplBC.finite_difference_absolute_perturbation =
+            eq_params->svzerodsolver_interface_parameters
+                .finite_difference_absolute_perturbation.value();
+        cplBC.finite_difference_relative_perturbation =
+            eq_params->svzerodsolver_interface_parameters
+                .finite_difference_relative_perturbation.value();
+      }
 
-    } else if (eq_params->couple_to_cplBC.defined()) {
-      cplbc_type_str = eq_params->couple_to_cplBC.type.value();
+      if (eq_params->svonedsolver_interface_parameters.defined()) {
+        const std::string svOneD_type = eq_params->svonedsolver_interface_parameters.coupling_type.value();
+        // When both interfaces are defined, their Coupling_type must match.
+        if (!cplbc_type_str.empty() && cplbc_type_str != svOneD_type) {
+          throw std::runtime_error(
+              "[read_eq] svZeroDSolver_interface and svOneDSolver_interface must use the same "
+              "Coupling_type in a mixed-coupling simulation "
+              "(svZeroDSolver_interface has '" + cplbc_type_str +
+              "', svOneDSolver_interface has '" + svOneD_type + "').");
+        }
+        cplbc_type_str = svOneD_type;
+        cplBC.useSvOneD = true;
+        cplBC.svOneD_solver_interface.set_data(eq_params->svonedsolver_interface_parameters);
+      }
     }
 
-    if (eq_params->couple_to_genBC.defined() || eq_params->couple_to_cplBC.defined() || eq_params->svzerodsolver_interface_parameters.defined()) { 
+    if (eq_params->couple_to_genBC.defined() ||
+        eq_params->svzerodsolver_interface_parameters.defined() ||
+        eq_params->svonedsolver_interface_parameters.defined()) {
       try {
         cplBC.schm = consts::cplbc_name_to_type.at(cplbc_type_str);
       } catch (const std::out_of_range& exception) {
@@ -1521,24 +1894,8 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
         cplBC.nX = 0;
         cplBC.xp.resize(cplBC.nX);
 
-      } else if (cplBC.useSvZeroD) {
-        cplBC.nX = 0;
-
       } else {
-        auto& cplBC_params = eq_params->couple_to_cplBC;
-        cplBC.nX = cplBC_params.number_of_unknowns.value();
-        cplBC.xo.resize(cplBC.nX);
-        cplBC.binPath = cplBC_params.zerod_code_file_path.value();
-        if (cplBC_params.unknowns_initialization_file_path.defined()) { 
-          auto file_name = cplBC_params.unknowns_initialization_file_path.value();
-          read_cplbc_initialization_file(file_name, cplBC); 
-        }
-
-        cplBC.commuName = simulation->chnl_mod.appPath + cplBC_params.file_name_for_0D_3D_communication.value();
-        cplBC.saveName = simulation->chnl_mod.appPath + cplBC_params.file_name_for_saving_unknowns.value();
-
-        cplBC.nXp = cplBC_params.number_of_user_defined_outputs.value();
-        cplBC.xp.resize(cplBC.nXp);
+        cplBC.nX = 0;
       }
     }
   }
@@ -1546,14 +1903,18 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
   // Set equation properties.
   //
   if (eq_params->prestress.defined() && eq_params->prestress.value()) {
-    simulation->com_mod.pstEq = true;
+    simulation->com_mod.compute_prestress = true;
+  }
+
+  if (eq_params->prestrain.defined() && eq_params->prestrain.value()) {
+    simulation->com_mod.compute_prestrain = true;
   }
 
   bool THflag = false; 
   if (eq_params->use_taylor_hood_type_basis.defined()) { 
     THflag = eq_params->use_taylor_hood_type_basis.value(); 
   }
-  EquationProps propL{consts::PhysicalProperyType::NA};
+  EquationProps propL{consts::PhysicalPropertyType::NA};
   EquationOutputs outPuts;
   EquationNdop nDOP;
 
@@ -1566,7 +1927,7 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
     }
   }
 
-  // Read VTK files or boundaries. [TODO:DaveP] this is not a correct comment.
+  // Read parameters related to VTU output.
   read_outputs(simulation, eq_params, lEq, nDOP, outPuts);
 
   // Set the number of function spaces
@@ -1626,9 +1987,13 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
     if (std::set<EquationType>{Equation_fluid,Equation_FSI,Equation_CMM}.count(lEq.phys) == 0) {
       throw std::runtime_error("RCR-type BC is allowed for fluid/CMM/FSI eq. only.");
     }
-    cplBC.schm = CplBCType::cplBC_SI;
-    if (lEq.useTLS) {
-      cplBC.schm = CplBCType::cplBC_E;
+    // Only set coupling scheme if not already configured by an external solver (e.g. svOneD, svZeroD).
+    // When svOneD/svZeroD and RCR coexist, the external solver owns the scheme; RCR uses the same scheme.
+    if (!cplBC.useSvOneD && !cplBC.useSvZeroD) {
+      cplBC.schm = CplBCType::cplBC_SI;
+      if (lEq.useTLS) {
+        cplBC.schm = CplBCType::cplBC_E;
+      }
     }
     cplBC.nX = cplBC.nFa;
     cplBC.nXp = cplBC.nFa + 1;
@@ -1667,62 +2032,6 @@ void read_eq(Simulation* simulation, EquationParameters* eq_params, eqType& lEq)
       }
     }
   }
-}
-
-//---------------------------------
-// read_fiber_temporal_values_file
-//---------------------------------
-// Read fiber reinforcement stress the values from a file.
-//
-// Note: There is no equivalent Fortran function.
-//
-void read_fiber_temporal_values_file(FiberReinforcementStressParameters& fiber_params, dmnType& lDmn)
-{
-  auto file_name = fiber_params.temporal_values_file_path.value();
-  std::ifstream temporal_values_file;
-  temporal_values_file.open(file_name);
-  if (!temporal_values_file.is_open()) {
-    throw std::runtime_error("Failed to open the fiber reinforcement stress the values file '" + file_name + "'.");
-  }
-
-  int i, j;
-  temporal_values_file >> i >> j; 
-  if ((i == 0) || (j == 0) || (i < 2)) {
-    throw std::runtime_error("Error reading the first line of the fiber reinforcement stress the values file '" + file_name + "' has an incorrect format.");
-  }
-
-  lDmn.stM.Tf.gt.d = 1;
-  lDmn.stM.Tf.gt.n = j;
-
-  // Read time/value pairs.
-  //
-  std::vector<std::vector<double>> temporal_values;
-  double time, value;
-  std::string line;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-    temporal_values.push_back(values);
-  }
-
-  if (lDmn.stM.Tf.gt.lrmp) {
-    lDmn.stM.Tf.gt.n = 1;
-  }
-
-  lDmn.stM.Tf.gt.qi.resize(lDmn.stM.Tf.gt.d);
-  lDmn.stM.Tf.gt.qs.resize(lDmn.stM.Tf.gt.d);
-  lDmn.stM.Tf.gt.r.resize(lDmn.stM.Tf.gt.d,lDmn.stM.Tf.gt.n);
-  lDmn.stM.Tf.gt.i.resize(lDmn.stM.Tf.gt.d,lDmn.stM.Tf.gt.n);
-
-  fft(i, temporal_values, lDmn.stM.Tf.gt);
 }
 
 //------------
@@ -1790,8 +2099,7 @@ void read_files(Simulation* simulation, const std::string& file_name)
     std::string hist_file_name;
 
     if (chnl_mod.appPath != "") { 
-      auto mkdir_arg = std::string("mkdir -p ") + chnl_mod.appPath;
-      std::system(mkdir_arg.c_str());
+      std::filesystem::create_directories(chnl_mod.appPath);
       hist_file_name = chnl_mod.appPath + "/" + simulation->history_file_name;
     } else {
       hist_file_name = simulation->history_file_name;
@@ -1881,7 +2189,18 @@ void read_files(Simulation* simulation, const std::string& file_name)
 
     if (com_mod.rmsh.isReqd && com_mod.eq[0].phys != EquationType::phys_FSI) {   
       throw std::runtime_error("Remeshing is applicable only for FSI equation");
-    }     
+    }
+
+    if (com_mod.rmsh.isReqd) {
+      for (int iM = 0; iM < com_mod.nMsh; ++iM) {
+        const auto location = com_mod.msh[iM].fibers.get_data_location();
+        svmp::throw_if<svmp::ParseException>(
+          location == Fibers::DataCollocation::point ||
+          location == Fibers::DataCollocation::cell,
+          "Remeshing is not supported with point- or cell-associated fiber "
+          "directions.");
+      }
+    }
 
     if (com_mod.iCntct) {   
       if (eq.phys != EquationType::phys_shell) {
@@ -1912,6 +2231,96 @@ void read_files(Simulation* simulation, const std::string& file_name)
   dmsg << "Done Read equations " << " ";
   #endif
 
+  if (com_mod.compute_prestrain) {
+    svmp::throw_if<svmp::FE::InvalidArgumentException>(com_mod.compute_prestress,
+        "Prestress and Prestrain can not both be set.");
+    svmp::throw_if<svmp::NotImplementedException>(com_mod.stFileFlag,
+        "A Prestrain run can not be restarted from a .bin file. "
+        "Point Prestrain_file_path at its last VTU file instead.");
+
+    // Every prestrain iteration restarts the solution from rest, and its time is
+    // fictitious, so any other physics would be erased or advanced meaninglessly.
+    const auto& eq = com_mod.eq[0];
+    svmp::throw_if<svmp::FE::InvalidArgumentException>(com_mod.nEq != 1,
+        "A Prestrain run solves a single struct equation, but this input has " +
+        std::to_string(com_mod.nEq) + " equations. Every prestrain iteration starts the solution again "
+        "from rest in fictitious time, which other physics cannot follow.");
+
+    svmp::throw_if<svmp::FE::InvalidArgumentException>(eq.phys != EquationType::phys_struct,
+        "Prestrain solves are currently only supported for struct equations.");
+
+    svmp::throw_if<svmp::NotImplementedException>(com_mod.nMsh != 1,
+        "A Prestrain solves only supports a single mesh, but this input has "
+        + std::to_string(com_mod.nMsh) + " meshes.");
+
+    // A prestrain iteration composes its update into F0; a line search would
+    // have to compose every trial step to judge it by the composed residual.
+    svmp::throw_if<svmp::FE::InvalidArgumentException>(eq.line_search_enabled,
+        "Line_search_experimental is not supported in a Prestrain run. It remains available "
+        "in forward runs that read a prestrain through Prestrain_file_path.");
+
+    for (const auto& bc : eq.bc) {
+      svmp::throw_if<svmp::FE::InvalidArgumentException>(bc.flwP,
+          "A Prestrain run applies its pressure on the imaged surface, which does not move, so "
+          "Follower_pressure_load must be false. Follower loads remain available in forward runs "
+          "that read a prestrain through Prestrain_file_path.");
+
+      const bool dirichlet = utils::btest(bc.bType, enum_int(BoundaryConditionType::bType_Dir));
+      const bool steady_zero = utils::btest(bc.bType, enum_int(BoundaryConditionType::bType_std)) && bc.g == 0.0;
+      svmp::throw_if<svmp::FE::InvalidArgumentException>(dirichlet && !steady_zero,
+          "The Dirichlet condition on the face named '" + com_mod.msh[bc.iM].fa[bc.iFa].name +
+          "' must be steady with a value of 0 in a Prestrain solve.");
+    }
+
+    svmp::throw_if<svmp::FE::InvalidArgumentException>(
+        !com_mod.iniFilePath.empty() || com_mod.Dinit.size() != 0 || com_mod.Vinit.size() != 0,
+        "A Prestrain run starts every iteration from rest, so it does not support "
+        "Simulation_initialization_file_path, Initial_displacements_file_path or "
+        "Initial_velocities_file_path.");
+  }
+
+  for (const auto& msh : com_mod.msh) {
+    // If this mesh carries a prestrain either through a prestrain solve or input file.
+    if (com_mod.compute_prestrain || msh.prestrain.has_prestrain()) {
+      // The prestrain is held at the mesh's Gauss points, which the momentum and
+      // continuity integrations of a Taylor-Hood element do not use.
+      svmp::throw_if<svmp::NotImplementedException>(msh.nFs != 1,
+          "A prestrain requires the same quadrature for the momentum and continuity "
+          "equations (P1P1) on the mesh named '" + msh.name + "'; Taylor-Hood is not supported.");
+
+      bool linear_or_shell = msh.lShl;
+      for (const auto& lEq : com_mod.eq) {
+        for (const auto& lDmn : lEq.dmn) {
+          if (lDmn.phys != EquationType::phys_lElas) {
+            continue;
+          }
+          if (lDmn.Id == -1) {
+            linear_or_shell = true;
+          } else if (msh.eId.size() != 0) {
+            for (int e = 0; e < msh.gnEl && !linear_or_shell; e++) {
+              linear_or_shell = utils::btest(msh.eId[e], lDmn.Id);
+            }
+          }
+        }
+      }
+      svmp::throw_if<svmp::NotImplementedException>(linear_or_shell,
+          "The mesh named '" + msh.name + "' has a prestrain, but it is solved as linear elasticity "
+          "or as a shell, which do not apply it. Only struct solids support a prestrain.");
+
+      // A ustruct solid's hydrostatic prestress would have to come from its pressure
+      // field, which starts from zero.
+      svmp::throw_if<svmp::NotImplementedException>(com_mod.sstEq,
+          "A prestrain can not be applied to a ustruct (velocity-pressure) solid: its hydrostatic "
+          "part would have to be carried by the pressure field, which starts from zero. Use a struct "
+          "equation for the prestrained solid.");
+
+      // F0 is held per element of the mesh as read. Remeshing would leave it behind.
+      svmp::throw_if<svmp::NotImplementedException>(com_mod.rmsh.isReqd,
+          "A prestrain is not supported with remeshing: the prestrain is stored per element of the "
+          "original mesh and is not carried to a new one.");
+    }
+  }
+
   auto& cep_mod = simulation->get_cep_mod();
 
   // Read equation-specific parameters for a cardiac electrophysiology model (ECG leads only, at the moment)
@@ -1924,48 +2333,30 @@ void read_files(Simulation* simulation, const std::string& file_name)
         read_cep_equation(&cep_mod, simulation, eq_params);
       }
     }
-  }
 
-  if (cep_mod.cem.cpld) {
-    if (nEq == 1) {
-      throw std::runtime_error("Min equations (2) not solved for electro-mechanics coupling");
-    }
+    // Stretch-activated currents require the fiber stretch, which is computed
+    // only when an equation solving for the displacement is present.
+    bool has_sac = false;
+    bool has_displacement_eq = false;
 
-    int i = 0;
     for (int iEq = 0; iEq < nEq; iEq++) {
       auto& eq = com_mod.eq[iEq];
-      if ((eq.phys == EquationType::phys_CEP) || (eq.phys == EquationType::phys_struct) || 
-          (eq.phys == EquationType::phys_ustruct)) {
-        i = i + 1;
-      }
-    }
 
-    if (i != 2) {
-      throw std::runtime_error("Both electrophysiology and struct have to be solved for electro-mechanics");
-    }
-
-    if (cep_mod.cem.aStress &&  cep_mod.cem.aStrain) {
-      throw std::runtime_error("Cannot set both active strain and active stress coupling");
-    }
-
-    if (cep_mod.cem.aStrain) {
-      if (com_mod.nsd != 3) {
-        throw std::runtime_error("Active strain coupling is allowed only for 3D bodies");
+      if (supports_active_stress(eq.phys)) {
+        has_displacement_eq = true;
       }
 
-      for (int iEq = 0; iEq < nEq; iEq++) {
-        auto& eq = com_mod.eq[iEq];
-        for (int i = 0; i < eq.nDmn; i++) {
-          auto& dmn = eq.dmn[i];
-          if ((dmn.phys != EquationType::phys_ustruct) && (dmn.phys != EquationType::phys_struct)) { 
-            continue; 
-          }
-          if ((dmn.stM.isoType != ConstitutiveModelType::stIso_HO)) {
-            throw std::runtime_error("Active strain is allowed with Holzapfel-Ogden passive constitutive model only");
-          }
+      for (int iDmn = 0; iDmn < eq.nDmn; iDmn++) {
+        auto& dmn = eq.dmn[iDmn];
+        if ((dmn.phys == EquationType::phys_CEP) && (dmn.cep.Ksac != 0.0)) {
+          has_sac = true;
         }
       }
     }
+
+    svmp::throw_if<svmp::ParseException>(has_sac && !has_displacement_eq,
+        "Feedback_parameter_for_stretch_activated_currents requires an "
+        "equation solving for the displacement (struct, ustruct or FSI).");
   }
 
   // [NOTE] what's going on here?
@@ -1977,151 +2368,6 @@ void read_files(Simulation* simulation, const std::string& file_name)
   #ifdef debug_read_files
   dmsg << "Done" << " ";
   #endif
-}
-
-//--------------------------------
-// read_fourier_coeff_values_file 
-//--------------------------------
-// Set boundary condition Fourier coefficients read in from a file. 
-//
-// Note: There is no equivalent Fortran function.
-//
-// [TODO:DaveP] this is not fully implemented. 
-//
-void read_fourier_coeff_values_file(const std::string& file_name, bcType& lBc) 
-{
-  std::ifstream temporal_values_file;
-  temporal_values_file.open(file_name);
-  if (!temporal_values_file.is_open()) {
-    throw std::runtime_error("Failed to open the Fourier coefficients values file '" + file_name + "'.");
-  }
-
-  temporal_values_file >> lBc.gt.ti >> lBc.gt.T; 
-
-  // Read time/value pairs.
-  //
-  lBc.gt.qi.resize(lBc.gt.d); 
-  lBc.gt.qs.resize(lBc.gt.d);
-
-  double time, value;
-  std::string line;
-  int n = 0;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-    lBc.gt.qi[n] = values[0];
-    lBc.gt.qs[n] = values[1];
-    n += 1;
-
-    if (n == lBc.gt.d) {
-      break;
-    }
-  }
-
-  temporal_values_file >> lBc.gt.n; 
-
-  lBc.gt.r.resize(lBc.gt.d, lBc.gt.n);
-  lBc.gt.i.resize(lBc.gt.d, lBc.gt.n);
-  
-  int j = 0;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-
-    for (int i = 0; i < lBc.gt.d; i++) { 
-      lBc.gt.r(i,j) = values[i];
-      lBc.gt.i(i,j) = values[i + lBc.gt.d];
-    }
-
-    j += 1;
-    if (j == lBc.gt.n) {
-      break;
-    }
-  }
-}
-
-void read_fourier_coeff_values_file(const std::string& file_name, bfType& lBf) 
-{
-  std::ifstream temporal_values_file;
-  temporal_values_file.open(file_name);
-  if (!temporal_values_file.is_open()) {
-    throw std::runtime_error("Failed to open the Fourier coefficients values file '" + file_name + "'.");
-  }
-
-  temporal_values_file >> lBf.bt.ti >> lBf.bt.T; 
-
-  // Read time/value pairs.
-  //
-  lBf.bt.qi.resize(lBf.bt.d); 
-  lBf.bt.qs.resize(lBf.bt.d);
-
-  double time, value;
-  std::string line;
-  int n = 0;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-    lBf.bt.qi[n] = values[0];
-    lBf.bt.qs[n] = values[1];
-    n += 1;
-
-    if (n == lBf.bt.d) {
-      break;
-    }
-  }
-
-  temporal_values_file >> lBf.bt.n; 
-
-  lBf.bt.r.resize(lBf.bt.d, lBf.bt.n);
-  lBf.bt.i.resize(lBf.bt.d, lBf.bt.n);
-  
-  int j = 0;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-
-    for (int i = 0; i < lBf.bt.d; i++) { 
-      lBf.bt.r(i,j) = values[i];
-      lBf.bt.i(i,j) = values[i + lBf.bt.d];
-    }
-
-    j += 1;
-    if (j == lBf.bt.n) {
-      break;
-    }
-  }
 }
 
 //---------
@@ -2259,8 +2505,8 @@ void read_mat_model(Simulation* simulation, EquationParameters* eq_params, Domai
   using namespace consts;
 
   // Domain properties: elasticity modulus, poisson ratio
-  double E = lDmn.prop[PhysicalProperyType::elasticity_modulus];
-  double nu = lDmn.prop[PhysicalProperyType::poisson_ratio];
+  double E = lDmn.prop[PhysicalPropertyType::elasticity_modulus];
+  double nu = lDmn.prop[PhysicalPropertyType::poisson_ratio];
 
   // Shear modulus
   double mu  = 0.5 * E / (1.0 + nu);
@@ -2308,33 +2554,57 @@ void read_mat_model(Simulation* simulation, EquationParameters* eq_params, Domai
     throw std::runtime_error("[read_mat_model] Constitutive model type '" + cmodel_str + "' is not implemented.");
   }
 
-  // Set fiber reinforcement stress.
-  if (domain_params->fiber_reinforcement_stress.defined()) { 
-    auto& fiber_params = domain_params->fiber_reinforcement_stress;
-    auto fiber_stress = fiber_params.type.value();
-    std::transform(fiber_stress.begin(), fiber_stress.end(), fiber_stress.begin(), ::tolower);
+  // Anisotropic models need enough fiber directions on every mesh this
+  // domain can apply to. 
+  auto& com_mod = simulation->get_com_mod();
+  const int nsd = com_mod.nsd;
+  const auto iso_type = lDmn.stM.isoType;
+  const int min_fiber_dirs =
+      mat_models::minimum_fiber_directions_required(iso_type, nsd);
 
-    if (fiber_stress == "steady") {
-      lDmn.stM.Tf.fType = utils::ibset(lDmn.stM.Tf.fType, static_cast<int>(BoundaryConditionType::bType_std));
-      lDmn.stM.Tf.g = fiber_params.value.value();
+  if (min_fiber_dirs > 0) {
+    svmp::throw_if<svmp::ParseException>(
+        iso_type == ConstitutiveModelType::stIso_Gucci && nsd != 3,
+        "[read_mat_model] Guccione requires a 3D mesh.");
 
-    } else if (fiber_stress == "unsteady") {
-      lDmn.stM.Tf.fType = utils::ibset(lDmn.stM.Tf.fType, static_cast<int>(BoundaryConditionType::bType_ustd));
-      lDmn.stM.Tf.gt.lrmp = fiber_params.ramp_function.value();
-      read_fiber_temporal_values_file(fiber_params, lDmn);
+    const bool needs_orthonormal_basis =
+        mat_models::requires_orthonormal_fiber_basis(iso_type);
+
+    for (int iM = 0; iM < com_mod.nMsh; iM++) {
+      auto& msh = com_mod.msh[iM];
+
+      bool domain_applies = false;
+      if (lDmn.Id == -1) {
+        domain_applies = true;
+      } else if (msh.eId.size() != 0) {
+        for (int e = 0; e < msh.gnEl; e++) {
+          if (utils::btest(msh.eId[e], lDmn.Id)) {
+            domain_applies = true;
+            break;
+          }
+        }
+      }
+      if (!domain_applies) {
+        continue;
+      }
+
+      const int num_dirs = msh.fibers.get_num_directions();
+      svmp::throw_if<svmp::ParseException>(
+          num_dirs < min_fiber_dirs,
+          "[read_mat_model] Constitutive model '" + cmodel_str +
+              "' requires at least " + std::to_string(min_fiber_dirs) +
+              " fiber direction(s), but mesh '" + msh.name + "' provides " +
+              std::to_string(num_dirs) + ".");
+      // Orthonormal models complete a partial basis, but cannot accept more
+      // directions than the spatial dimension.
+      svmp::throw_if<svmp::ParseException>(
+          needs_orthonormal_basis && num_dirs > nsd,
+          "[read_mat_model] Constitutive model '" + cmodel_str +
+              "' requires " + std::to_string(min_fiber_dirs) + " or " +
+              std::to_string(nsd) +
+              " fiber direction(s) to form an orthonormal basis, but mesh '" +
+              msh.name + "' provides " + std::to_string(num_dirs) + ".");
     }
-
-    // Read directional stress distribution parameters
-    if (fiber_params.directional_distribution.defined()) {
-      // Validate: ensures exactly 3 parameters specified (no empty blocks), sums to 1.0, non-negative
-      fiber_params.directional_distribution.validate();
-      
-      // Read the validated values (validate() ensures all three are defined)
-      lDmn.stM.Tf.eta_f = fiber_params.directional_distribution.fiber_direction.value();
-      lDmn.stM.Tf.eta_s = fiber_params.directional_distribution.sheet_direction.value();
-      lDmn.stM.Tf.eta_n = fiber_params.directional_distribution.sheet_normal_direction.value();
-    }
-    // Otherwise (no block at all), defaults (eta_f=1.0, eta_s=0.0, eta_n=0.0) from ComMod.h are used
   }
 
   // Check for shell model
@@ -2448,6 +2718,34 @@ void read_outputs(Simulation* simulation, EquationParameters* eq_params, eqType&
       auto alias_name = output_params->get_alias_value(lEq.output[i].name);
       if (alias_name.size() != 0) { 
         lEq.output[i].name = alias_name;
+      }
+    }
+  }
+
+  // If this is the CEP equation, dynamically register output variables
+  // requested by the ionic models
+  if (lEq.phys == consts::EquationType::phys_CEP) {
+    bool output_ionic_vars = false;
+    for (auto out_params : eq_params->outputs)
+      if (out_params->type.value() == "Spatial") {
+        output_ionic_vars =
+            out_params->get_output_value("Ionic_state_variables");
+        break;
+      }
+
+    if (output_ionic_vars) {
+      for (const auto &dmn : lEq.dmn) {
+        if (dmn.phys != consts::EquationType::phys_CEP)
+          continue;
+
+        svmp::check_not_null<svmp::FE::NotInitializedException>(
+            dmn.cep.ionic_model, "ionic model was not constructed.");
+
+        const auto registered_outputs =
+            dmn.cep.ionic_model->get_registered_outputs();
+        lEq.output.insert(lEq.output.end(), registered_outputs.begin(),
+                          registered_outputs.end());
+        lEq.nOutput += registered_outputs.size();
       }
     }
   }
@@ -2725,134 +3023,6 @@ void read_temp_spat_values(const ComMod& com_mod, const mshType& msh, const std:
   } 
 }
 
-//----------------------
-// read_temporal_values
-//----------------------
-// Set boundary condition temporal values read in from a file. 
-//
-// Data modified:
-//
-//  Set lBc.gt Fourier coefficients data (fcType) 
-//     lBc.gt.n 
-//     lBc.gt.qi
-//     lBc.gt.qs
-//     lBc.gt.r
-//     lBc.gt.i
-//
-// Note: There is no equivalent Fortran function.
-//
-void read_temporal_values(const std::string& file_name, bcType& lBc) 
-{
-  std::ifstream temporal_values_file;
-  temporal_values_file.open(file_name);
-  if (!temporal_values_file.is_open()) {
-    throw std::runtime_error("Failed to open the temporal values file '" + file_name + "'.");
-  }
-
-  int i, j;
-  temporal_values_file >> i >> j; 
-  if ((i == 0) || (j == 0) || (i < 2)) {
-    throw std::runtime_error("Error reading the first line of the temporal values file '" + file_name + "'.");
-  }
-  lBc.gt.n = j;
-
-  // Read time/value pairs.
-  //
-  std::vector<std::vector<double>> temporal_values;
-  double time, value;
-  std::string line;
-  int line_number = 1;
-  int num_values_per_line = lBc.gt.d + 1;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    // Remove leading and trailing spaces.
-    auto cleaned_line = std::regex_replace(line, std::regex("^ +| +$|( ) +"), "$1");
-    std::istringstream line_input(cleaned_line);
-    std::vector<double> values;
-
-    while (!line_input.eof()) {
-      line_input >> value;
-
-      if (line_input.fail()) { 
-        throw std::runtime_error("Error reading values for the temporal values file '" + file_name + "' for line " +
-            std::to_string(line_number) + ": '" + line + "'; value number " + std::to_string(values.size()+1) + " is not a double.");
-      }
-      values.push_back(value);
-    }
-
-    if (values.size() != num_values_per_line) { 
-      throw std::runtime_error("Error reading values for the temporal values file '" + file_name + "' for line " +
-          std::to_string(line_number) + ": '" + line + "'; expected " + std::to_string(num_values_per_line) + " values per line.");
-    }
-
-    temporal_values.push_back(values);
-    line_number += 1;
-  }
-
-  if (lBc.gt.lrmp) {
-    lBc.gt.n = 1;
-  }
-
-  lBc.gt.qi.resize(lBc.gt.d); 
-  lBc.gt.qs.resize(lBc.gt.d);
-  lBc.gt.r.resize(lBc.gt.d,lBc.gt.n);
-  lBc.gt.i.resize(lBc.gt.d,lBc.gt.n);
-
-  fft(i, temporal_values, lBc.gt);
-}
-
-// [NOTE] This is a hack, should really just have a single function for this..
-//
-void read_temporal_values(const std::string& file_name, bfType& lBf) 
-{
-  std::ifstream temporal_values_file;
-  temporal_values_file.open(file_name);
-  if (!temporal_values_file.is_open()) {
-    throw std::runtime_error("Failed to open the temporal values file '" + file_name + "'.");
-  }
-
-  int i, j;
-  temporal_values_file >> i >> j; 
-  if (i < 2) {
-    throw std::runtime_error("The temporal values file '" + file_name + "' has an incorrect format.");
-  }
-  lBf.bt.n = j;
-
-  // Read time/value pairs.
-  //
-  std::vector<std::vector<double>> temporal_values;
-  double time, value;
-  std::string line;
-
-  while (std::getline(temporal_values_file, line)) { 
-    line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-    if (line == "") {
-      continue;
-    }
-    std::istringstream line_input(line);
-    std::vector<double> values;
-    while (line_input >> value) {
-      values.push_back(value);
-    }
-    temporal_values.push_back(values);
-  }
-
-  if (lBf.bt.lrmp) {
-    lBf.bt.n = 1;
-  }
-
-  lBf.bt.qi.resize(lBf.bt.d); 
-  lBf.bt.qs.resize(lBf.bt.d);
-  lBf.bt.r.resize(lBf.bt.d, lBf.bt.n);
-  lBf.bt.i.resize(lBf.bt.d, lBf.bt.n);
-
-  fft(i, temporal_values, lBf.bt);
-}
-
 //----------------
 // read_trac_bcff
 //----------------
@@ -3012,86 +3182,6 @@ void read_rmsh(Simulation* simulation, EquationParameters* eq_param)
   dmsg << "rmsh.freq: " << rmsh.freq;
   dmsg << "rmsh.cpVar: " << rmsh.cpVar;
   #endif
-}
-
-//-----------------
-// read_fluid_visc_model
-//-----------------
-// Set the fluid viscosity material model parameters for the given domain.
-//
-void read_fluid_visc_model(Simulation* simulation, EquationParameters* eq_params, DomainParameters* domain_params, dmnType& lDmn)
-{ 
-  using namespace consts;
-
-  // Get viscosity model.
-  //
-  FluidViscosityModelType vmodel_type;
-  std::string vmodel_str; 
-
-  if (domain_params->fluid_viscosity.model.defined()) {
-    vmodel_str = domain_params->fluid_viscosity.model.value();
-    std::transform(vmodel_str.begin(), vmodel_str.end(), vmodel_str.begin(), ::tolower);
-
-    try {
-      vmodel_type = fluid_viscosity_model_name_to_type.at(vmodel_str);
-    } catch (const std::out_of_range& exception) {
-      throw std::runtime_error("Unknown fluid viscosity model '" + vmodel_str + "'.");
-    }
-  } else {
-    vmodel_type = FluidViscosityModelType::viscType_Const;
-  }
-
-  // Set the parameters for the given viscosity model.
-  //
-  auto& viscosity_params = domain_params->fluid_viscosity;
-
-  try {
-    set_fluid_viscosity_props[vmodel_type](simulation, viscosity_params, lDmn);
-   } catch (const std::bad_function_call& exception) {
-    throw std::runtime_error("[read_fluid_visc_model] Viscosity model '" + vmodel_str + "' is not supported.");
-  }
-
-  if ((lDmn.phys == EquationType::phys_stokes) && (lDmn.fluid_visc.viscType != FluidViscosityModelType::viscType_Const)) {
-    throw std::runtime_error("Only constant viscosity is allowed for Stokes flow.");
-  }
-}
-
-//-----------------
-// read_solid_visc_model
-//-----------------
-// Set the solid viscosity material model parameters for the given domain.
-//
-void read_solid_visc_model(Simulation* simulation, EquationParameters* eq_params, DomainParameters* domain_params, dmnType& lDmn)
-{ 
-  using namespace consts;
-
-  // Get viscosity model.
-  //
-  SolidViscosityModelType vmodel_type;
-  std::string vmodel_str; 
-
-  if (domain_params->solid_viscosity.model.defined()) {
-    vmodel_str = domain_params->solid_viscosity.model.value();
-    std::transform(vmodel_str.begin(), vmodel_str.end(), vmodel_str.begin(), ::tolower);
-
-    try {
-      vmodel_type = solid_viscosity_model_name_to_type.at(vmodel_str);
-    } catch (const std::out_of_range& exception) {
-      throw std::runtime_error("Unknown solid viscosity model '" + vmodel_str + "'.");
-    }
-  } else {
-    vmodel_type = SolidViscosityModelType::viscType_Newtonian;
-  }
-
-  // Set the parameters for the given viscosity model.
-  //
-  auto& viscosity_params = domain_params->solid_viscosity;
-
-  try {
-    set_solid_viscosity_props[vmodel_type](simulation, viscosity_params, lDmn);
-   } catch (const std::bad_function_call& exception) {
-    throw std::runtime_error("[read_solid_visc_model] Viscosity model '" + vmodel_str + "' is not supported.");
-  }
 }
 
 //--------------------
