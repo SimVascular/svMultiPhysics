@@ -56,7 +56,7 @@ namespace post {
   }
 
 void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& solutions,
-    consts::OutputNameType outGrp, const int iEq) 
+    consts::OutputGroupType outGrp, const int iEq)
 {
   using namespace consts;
 
@@ -75,10 +75,10 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
     auto& msh = com_mod.msh[iM];
     Array<double> tmpV(maxNSD,msh.nNo);
 
-    if (outGrp == OutputNameType::outGrp_WSS ||  outGrp == OutputNameType::outGrp_trac) {
+    if (outGrp == OutputGroupType::WSS ||  outGrp == OutputGroupType::trac) {
       Array<double> trac(maxNSD,msh.nNo);
       bpost(simulation, msh, tmpV, trac, solutions);
-      if (outGrp == OutputNameType::outGrp_trac) {
+      if (outGrp == OutputGroupType::trac) {
         tmpV = trac;
       }
       for (int a = 0; a < com_mod.msh[iM].nNo; a++) {
@@ -86,7 +86,7 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
         res.set_col(Ac, tmpV.col(a));
       }
 
-    } else if (outGrp == OutputNameType::outGrp_J) {
+    } else if (outGrp == OutputGroupType::jacobian) {
       Array<double> tmpV(1,msh.nNo); 
       Vector<double> tmpVe(msh.nEl);
       tensor_post(simulation, msh, 1, tmpV, tmpVe, solutions, iEq, outGrp);
@@ -96,7 +96,7 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
          res(0,Ac) = tmpV(0,a);
       }
 
-     } else if (outGrp == OutputNameType::outGrp_mises) {
+     } else if (outGrp == OutputGroupType::mises) {
        Array<double> tmpV(1,msh.nNo); 
        Vector<double> tmpVe(msh.nEl);
        tensor_post(simulation, msh, 1, tmpV, tmpVe, solutions, iEq, outGrp);
@@ -106,7 +106,7 @@ void all_post(Simulation* simulation, Array<double>& res, const SolutionStates& 
          res(0,Ac) = tmpV(0,a);
        }
 
-     } else if (outGrp ==  OutputNameType::outGrp_divV) {
+     } else if (outGrp ==  OutputGroupType::divV) {
        Array<double> tmpV(1,msh.nNo); 
        div_post(simulation, msh, tmpV, solutions, iEq);
        res = 0.0;
@@ -887,7 +887,7 @@ void fib_stretch_rate(const ComMod& com_mod, const int iEq, const mshType& lM, c
 }
 
 void post(Simulation* simulation, const mshType& lM, Array<double>& res, const SolutionStates& solutions,
-    consts::OutputNameType outGrp, const int iEq)
+    consts::OutputGroupType outGrp, const int iEq)
 {
   using namespace consts;
   auto& com_mod = simulation->com_mod;
@@ -917,7 +917,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
   //
   int nsd = com_mod.nsd;
 
-  if ((outGrp == OutputNameType::outGrp_eFlx) && (com_mod.dmnId.size() == 0)) {
+  if ((outGrp == OutputGroupType::eFlx) && (com_mod.dmnId.size() == 0)) {
     double rho = eq.dmn[0].prop[PhysicalPropertyType::fluid_density];
     for (int a = 0; a < lM.nNo; a++) {
       int Ac = lM.gN(a);
@@ -945,7 +945,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
   Vector<double> N(eNoN);
 
   // Linear-simplex flux is constant; lumped recovery is already exact.
-  const bool project_flux = outGrp == OutputNameType::outGrp_darcyFlux &&
+  const bool project_flux = outGrp == OutputGroupType::darcyFlux &&
       lM.eType != ElementType::TRI3 && lM.eType != ElementType::TET4;
   // DenseLinearAlgebra expects row-major matrices and multiple right-hand sides.
   std::vector<double> mass(project_flux ? eNoN * eNoN : 0);
@@ -1005,7 +1005,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       // Vorticity calculation 
       //
-      if (outGrp == OutputNameType::outGrp_vort) {
+      if (outGrp == OutputGroupType::vort) {
         for (int a = 0; a < eNoN; a++) {
           if (nsd == 2) {
             lRes(2) = lRes(2) + Nx(0,a)*yl(1,a)- Nx(1,a)*yl(0,a);
@@ -1017,7 +1017,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
         }
 
       // Vortex Identification Criterion (lamda_ci)
-      } else if (outGrp == OutputNameType::outGrp_vortex) {
+      } else if (outGrp == OutputGroupType::vortex) {
         Array<double> ux(nsd,nsd);
         for (int a = 0; a < eNoN; a++) {
           for (int i = 0; i < nsd; i++) {
@@ -1035,7 +1035,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       //  Energy flux calculation   
       //
-      } else if (outGrp == OutputNameType::outGrp_eFlx) {
+      } else if (outGrp == OutputGroupType::eFlx) {
         double rho = eq.dmn[cDmn].prop[PhysicalPropertyType::fluid_density];
         double p = 0.0;
         Vector<double> u(nsd);
@@ -1055,7 +1055,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       // Heat flux calculation   
       //
-      } else if (outGrp == OutputNameType::outGrp_hFlx) {
+      } else if (outGrp == OutputGroupType::hFlx) {
         double kappa = eq.dmn[cDmn].prop[PhysicalPropertyType::conductivity];
         int i = eq.s;
 
@@ -1089,7 +1089,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       // Darcy flux, derived from pressure:
       // q = -(K/mu) grad(p).
-      } else if (outGrp == OutputNameType::outGrp_darcyFlux) {
+      } else if (outGrp == OutputGroupType::darcyFlux) {
         const double permeability =
             eq.dmn[cDmn].prop[PhysicalPropertyType::darcy_permeability];
         const double viscosity =
@@ -1111,7 +1111,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       // Strain tensor invariants calculation   
       //
-      } else if (outGrp == OutputNameType::outGrp_stInv) {
+      } else if (outGrp == OutputGroupType::stInv) {
         Array<double> ksix(nsd,nsd);
         Vector<double> lRes(maxNSD);
 
@@ -1143,7 +1143,7 @@ void post(Simulation* simulation, const mshType& lM, Array<double>& res, const S
 
       // Viscosity
       //
-      } else if (outGrp == OutputNameType::outGrp_Visc) {
+      } else if (outGrp == OutputGroupType::Visc) {
         Array<double> ux(nsd,nsd);
         Vector<double> lRes(maxNSD);
 
@@ -1326,7 +1326,7 @@ void ppbin2vtk(Simulation* simulation)
 // Reproduces Fortran SHLPOST.
 //
 void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<double>& res, 
-    Vector<double>& resE, const SolutionStates& solutions, const int iEq, consts::OutputNameType outGrp)
+    Vector<double>& resE, const SolutionStates& solutions, const int iEq, consts::OutputGroupType outGrp)
 {
   using namespace consts;
   using namespace mat_fun;
@@ -1647,13 +1647,13 @@ void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<doub
 
       switch (outGrp) {
         //dmsg << "outGrp: " << outGrp;
-        case OutputNameType::outGrp_J: {
+        case OutputGroupType::jacobian: {
           // Jacobian := determinant of deformation gradient tensor
           resl(0) = detF;
           sE(e) = sE(e) + w*detF;
         } break;
 
-        case OutputNameType::outGrp_F:
+        case OutputGroupType::defGrad:
           // 3D deformation gradient tensor (F)
           resl(0) = F3d(0,0);
           resl(1) = F3d(0,1);
@@ -1666,16 +1666,16 @@ void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<doub
           resl(8) = F3d(2,2);
         break; 
 
-        case OutputNameType::outGrp_strain:
-        case OutputNameType::outGrp_C:
-        case OutputNameType::outGrp_I1: {
+        case OutputGroupType::strain:
+        case OutputGroupType::CGstrain:
+        case OutputGroupType::I1: {
           // In-plane Cauchy-Green deformation tensor
           auto C = mat_mul(transpose(F), F);
 
           // In-plane Green-Lagrange strain tensor
           auto Eg = 0.50 * (C - Im);
 
-          if (outGrp == OutputNameType::outGrp_strain) {
+          if (outGrp == OutputGroupType::strain) {
             // resl is used to remap Eg
             resl(0) = Eg(0,0);
             resl(1) = Eg(1,1);
@@ -1684,7 +1684,7 @@ void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<doub
             resl(4) = Eg(1,2);
             resl(5) = Eg(2,0);
 
-          } else if (outGrp == OutputNameType::outGrp_C) {
+          } else if (outGrp == OutputGroupType::CGstrain) {
             // resl is used to remap C
             resl(0) = C(0,0);
             resl(1) = C(1,1);
@@ -1693,14 +1693,14 @@ void shl_post(Simulation* simulation, const mshType& lM, const int m, Array<doub
             resl(4) = C(1,2);
             resl(5) = C(2,0);
 
-          } else if (outGrp == OutputNameType::outGrp_I1) {
+          } else if (outGrp == OutputGroupType::I1) {
             resl(0) = mat_trace(C, 3);
             sE(e) = sE(e) + w*resl(0);
           }
         } break;
 
-        case OutputNameType::outGrp_stress: {
-          //dmsg << "outGrp: " << " outGrp_stress";
+        case OutputGroupType::stress: {
+          //dmsg << "outGrp: " << " stress";
           Array<double> S(3,3);
 
           // 2nd Piola-Kirchhoff stress
@@ -1764,7 +1764,7 @@ namespace {
 ///
 template <int nsd>
 void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Array<double>& res, Vector<double>& resE,
-    const SolutionStates& solutions, const int iEq, consts::OutputNameType outGrp)
+    const SolutionStates& solutions, const int iEq, consts::OutputGroupType outGrp)
 {
   using namespace consts;
   using namespace mat_fun;
@@ -1982,13 +1982,13 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
       switch (outGrp) {
 
         // Jacobian := determinant of deformation gradient tensor
-        case OutputNameType::outGrp_J:
+        case OutputGroupType::jacobian:
           resl(0) = detF;
           sE(e) = sE(e) + w*detF;
         break;
 
         //  Deformation gradient tensor (F)
-        case OutputNameType::outGrp_F:
+        case OutputGroupType::defGrad:
           if (nsd == 3) {
             resl(0) = F(0,0);
             resl(1) = F(0,1);
@@ -2008,7 +2008,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
         break;
 
         // Green-Lagrange strain tensor
-        case OutputNameType::outGrp_strain:
+        case OutputGroupType::strain:
           if (cPhys == EquationType::phys_lElas) {
             resl = ed;
           } else { 
@@ -2031,9 +2031,9 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
           }
         break;
 
-        case OutputNameType::outGrp_stress:
-        case OutputNameType::outGrp_cauchy: 
-        case OutputNameType::outGrp_mises:
+        case OutputGroupType::stress:
+        case OutputGroupType::cauchy: 
+        case OutputGroupType::mises:
           Matrix<nsd> sigma = Matrix<nsd>::Zero();
           Matrix<nsd> S = Matrix<nsd>::Zero();
           Matrix<nsd> S0 = Matrix<nsd>::Zero();
@@ -2145,7 +2145,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
           }
 
           // 2nd Piola-Kirchhoff stress tensor
-          if (outGrp == OutputNameType::outGrp_stress) {
+          if (outGrp == OutputGroupType::stress) {
             if (nsd == 3) {
               resl(0) = S(0,0);
               resl(1) = S(1,1);
@@ -2160,7 +2160,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
             }
 
           //Cauchy stress tensor
-          } else if (outGrp == OutputNameType::outGrp_cauchy) {
+          } else if (outGrp == OutputGroupType::cauchy) {
             if (nsd == 3) {
               resl(0) = sigma(0,0);
               resl(1) = sigma(1,1);
@@ -2175,7 +2175,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
             }
 
           // Von Mises stress
-          } else if (outGrp == OutputNameType::outGrp_mises) {
+          } else if (outGrp == OutputGroupType::mises) {
             const Matrix<nsd> s = sigma - (sigma.trace() / nsd) * Im;
             const double vmises = sqrt(1.5 * s.squaredNorm());
 
@@ -2304,7 +2304,7 @@ void tensor_post_impl(Simulation* simulation, const mshType& lM, const int m, Ar
 /// @brief Post-processing routine for stress tensors
 ///
 void tensor_post(Simulation* simulation, const mshType& lM, const int m, Array<double>& res, Vector<double>& resE,
-    const SolutionStates& solutions, const int iEq, consts::OutputNameType outGrp)
+    const SolutionStates& solutions, const int iEq, consts::OutputGroupType outGrp)
 {
   if (simulation->com_mod.nsd == 3) {
     tensor_post_impl<3>(simulation, lM, m, res, resE, solutions, iEq, outGrp);
