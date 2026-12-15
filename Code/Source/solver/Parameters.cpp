@@ -87,6 +87,20 @@ std::string missing_xml_attribute_message(tinyxml2::XMLElement *element,
          attribute + "=" + attribute_upper + "> element.";
 }
 
+/// @brief Return the error message for an XML element without a value.
+///
+/// @param[in] element The element without a value.
+///
+/// @return A message naming the element and its parent element.
+std::string empty_xml_element_message(const tinyxml2::XMLElement *element) {
+  const tinyxml2::XMLElement *parent = element->Parent()->ToElement();
+  const std::string parent_name =
+      (parent != nullptr) ? std::string(parent->Name()) : std::string("document");
+
+  return "The XML <" + std::string(element->Name()) + "> element in <" +
+         parent_name + "> has no value.";
+}
+
 const char *require_xml_attribute(tinyxml2::XMLElement *element,
                                   const char *attribute_name,
                                   const std::string &message = std::string(),
@@ -156,7 +170,7 @@ void xml_util_set_parameters(
           svmp::raise<svmp::ParseException>(error_msg + name + "'.");
         }
       } else {
-        svmp::raise<svmp::ParseException>(error_msg + name + "'.");
+        svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
       }
     }
 
@@ -638,7 +652,7 @@ void BoundaryConditionParameters::set_values(tinyxml2::XMLElement *xml_elem) {
         svmp::raise<svmp::ParseException>(error_msg + name + "'.");
       }
     } else {
-      svmp::raise<svmp::ParseException>(error_msg + name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
 
     item = item->NextSiblingElement();
@@ -1961,8 +1975,7 @@ void ActiveStressParameters::set_values(const tinyxml2::XMLElement *xml_elem) {
                                           " XML element '" + name + "'.");
       }
     } else {
-      svmp::raise<svmp::ParseException>("Unknown " + xml_element_name +
-                                        " XML element '" + name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
   }
 
@@ -2935,9 +2948,7 @@ void EquationParameters::set_values(tinyxml2::XMLElement *eq_elem,
       }
 
     } else {
-      svmp::raise<svmp::ParseException>("[Equation] Unknown " +
-                                        xml_element_name_ + " XML element '" +
-                                        name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
 
     item = item->NextSiblingElement();
@@ -3237,7 +3248,7 @@ void RemesherParameters::set_values(tinyxml2::XMLElement *xml_elem) {
       }
 
     } else {
-      svmp::raise<svmp::ParseException>(error_msg + name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
 
     item = item->NextSiblingElement();
@@ -3359,7 +3370,7 @@ void MeshParameters::set_values(tinyxml2::XMLElement *mesh_elem,
         svmp::raise<svmp::ParseException>(error_msg + name + "'.");
       }
     } else {
-      svmp::raise<svmp::ParseException>(error_msg + name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
 
     item = item->NextSiblingElement();
@@ -3547,7 +3558,7 @@ void URISMeshParameters::set_values(tinyxml2::XMLElement *mesh_elem) {
         svmp::raise<svmp::ParseException>(error_msg + name + "'.");
       }
     } else {
-      svmp::raise<svmp::ParseException>(error_msg + name + "'.");
+      svmp::raise<svmp::ParseException>(empty_xml_element_message(item));
     }
 
     item = item->NextSiblingElement();
