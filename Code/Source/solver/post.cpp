@@ -275,13 +275,18 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
         pl(a) = lY(nsd,Ac);
       }
 
-      nV = nV / fa.eNoN;
-      double Jac;
-
+      int nOnFace = 0;
       for (int a = 0; a < eNoN; a++) {
         bool onFace = !utils::is_zero(utils::norm_squared(lnV.col(a)));
         own(a) = kind(lM.IEN(a,Ec)) == (onFace ? faKind[iFa] : 0);
-        if (!onFace) {
+        nOnFace = nOnFace + onFace;
+      }
+
+      nV = nV / nOnFace;
+      double Jac;
+
+      for (int a = 0; a < eNoN; a++) {
+        if (utils::is_zero(utils::norm_squared(lnV.col(a)))) {
           lnV.set_col(a, nV);
         }
       }
