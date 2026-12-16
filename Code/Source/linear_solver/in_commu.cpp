@@ -92,7 +92,7 @@ void fsils_commuv(const FSILS_lhsType& lhs, int dof, Array<double>& R)
   // the single addition above is already correctly rounded.
   //
   std::vector<double> terms;
-  for (const auto& copies : lhs.reorderPtr) {
+  for (const auto& copies : lhs.exactSumPtr) {
     auto [i0, j0] = copies[0];
     int k = lhs.cS[i0].ptr(j0);
     for (int l = 0; l < dof; l++) {

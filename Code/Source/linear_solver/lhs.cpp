@@ -374,10 +374,10 @@ void fsils_lhs_create(FSILS_lhsType& lhs, FSILS_commuType& commu, int gnNo, int 
       copies[lhs.cS[i].ptr[j]].emplace_back(i, j);
     }
   }
-  lhs.reorderPtr.clear();
+  lhs.exactSumPtr.clear();
   for (auto& c : copies) {
     if (c.size() > 1) {
-      lhs.reorderPtr.push_back(std::move(c));
+      lhs.exactSumPtr.push_back(std::move(c));
     }
   }
 }
