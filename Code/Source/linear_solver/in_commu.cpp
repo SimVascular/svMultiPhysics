@@ -14,6 +14,7 @@
 #include "fsils.hpp"
 #include "CmMod.h"
 #include "Array3.h"
+#include "math/ExactSum.h"
 
 #include "fsils_std.h"
 
@@ -85,27 +86,21 @@ void fsils_commuv(const FSILS_lhsType& lhs, int dof, Array<double>& R)
     }
   }
 
-  // Every copy of a node must get the same bits. The loop above adds the copies
-  // in process order (lhs.cS is ordered by process and the first two terms
-  // commute) except at nodes shared with two or more lower processes. Those are
-  // summed again in process order, starting from -0.0 (-0.0 + x == x).
+  // Nodes shared by three or more processes get the correctly rounded sum of
+  // their copies, which does not depend on the order of the copies, so every
+  // copy gets the same bits. Nodes shared by two processes need nothing more:
+  // the single addition above is already correctly rounded.
   //
+  std::vector<double> terms;
   for (const auto& copies : lhs.reorderPtr) {
     auto [i0, j0] = copies[0];
     int k = lhs.cS[i0].ptr(j0);
     for (int l = 0; l < dof; l++) {
-      R(l,k) = -0.0;
+      terms.assign(1, sB(l,j0,i0));
       for (auto [i, j] : copies) {
-        if (lhs.cS[i].iP < lhs.commu.tF) {
-          R(l,k) += rB(l,j,i);
-        }
+        terms.push_back(rB(l,j,i));
       }
-      R(l,k) += sB(l,j0,i0);
-      for (auto [i, j] : copies) {
-        if (lhs.cS[i].iP > lhs.commu.tF) {
-          R(l,k) += rB(l,j,i);
-        }
-      }
+      R(l,k) = svmp::math::exact_sum(terms);
     }
   }
 
