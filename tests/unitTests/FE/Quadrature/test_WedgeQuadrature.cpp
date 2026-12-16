@@ -236,7 +236,7 @@ TEST(WedgeQualification, SelectsDuffyFactorsForEvenAndOddDegrees)
 TEST(WedgeQualification, MaximumProductPreservesSamplesAndHighDegreeMoments)
 {
     const auto line = make_gauss_legendre_rule(255);
-    const auto triangle = make_triangle_rule(254, line);
+    const auto triangle = make_triangle_rule(line, line);
     const auto rule = make_wedge_rule(254);
     ASSERT_EQ(rule.num_points(), 2097152u);
     EXPECT_EQ(rule.polynomial_exactness(), 254);

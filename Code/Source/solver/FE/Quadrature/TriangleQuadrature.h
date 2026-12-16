@@ -6,7 +6,7 @@
 
 /**
  * @file TriangleQuadrature.h
- * @brief Centroid and bounded Duffy quadrature on the unit right triangle.
+ * @brief Standard, centroid and Duffy quadrature on the unit right triangle.
  * @ingroup FE_Quadrature
  */
 
@@ -34,6 +34,20 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_triangle_centroid_rule();
 
 /**
+ * @brief Generate a triangle rule with at least the requested total degree.
+ *
+ * Requests through degree 19 use make_symmetric_triangle_rule(). Higher
+ * degrees use a Duffy rule with Gauss-Legendre factors of minimum degrees
+ * @f$p+1@f$ and @f$p@f$.
+ *
+ * @param requested_exactness Minimum total degree @f$p@f$ in [0, 254].
+ * @return Triangle rule reporting its delivered exactness.
+ * @throws InvalidArgumentException If the request is outside [0, 254].
+ * @throws ConvergenceException If generation or weight validation fails.
+ */
+[[nodiscard]] QuadratureRule make_triangle_rule(int requested_exactness);
+
+/**
  * @brief Compose two canonical line rules into a Duffy triangle rule.
  *
  * @details Duffy maps the unit square onto @f$x,y\geq0,\ x+y\leq1@f$ by
@@ -45,49 +59,28 @@ namespace svmp::FE::quadrature {
  * @f]
  * Weights include both interval scalings and the Jacobian @f$(1-\xi_i)/2@f$,
  * which stays positive at interior nodes even when @f$u_i@f$ rounds to one.
- * Including the Jacobian, @f$x^a y^b@f$ becomes @f$u^a(1-u)^{b+1}v^b@f$;
- * total degree @f$p@f$ therefore requires @f$e_u\geq p+1@f$ and @f$e_v\geq p@f$.
+ * Including the Jacobian, @f$x^a y^b@f$ becomes @f$u^a(1-u)^{b+1}v^b@f$.
+ * The map reduces the usable degree in @f$u@f$ by one.
  *
- * Factors may come from different line generators and have different point
- * counts; both are used as supplied. Select make_triangle_centroid_rule()
- * for the centroid. All samples are kept in input order (i outer, j inner),
- * including duplicates and collapsed points. Signed/zero weights are allowed.
- * Duffy rules are not permutation-symmetric triangle tables.
+ * Both line rules retain their input order, with @f$v@f$ varying fastest.
+ * Duplicate and collapsed nodes and signed or zero weights are preserved.
  *
  * Each rule requires @f$|\sum w-M|\leq\tau\max(M,\sum|w|)@f$, with @f$M=2@f$
  * for each line, @f$M=1/2@f$ for the triangle, and @f$\tau=256\epsilon@f$ for
  * binary64 machine epsilon @f$\epsilon@f$. Mapped points lie in the triangle up
  * to rounding; no clipping or weight rescaling is performed.
  *
- * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],
- *        inclusive (see max_triangle_exactness()).
- * @param u_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted
- *        @f$e_u\geq p+1@f$.
- * @param v_rule Nonempty canonical Line rule on @f$[-1,1]@f$ with trusted
- *        @f$e_v\geq p@f$.
- * @return Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and
- *         @f$n_u n_v@f$ samples.
- * @throws InvalidArgumentException If the request or factors violate these
- *         contracts, or @f$n_u n_v@f$ exceeds 16384; checked before product
- *         allocation.
+ * @param u_rule Nonempty Line rule on @f$[-1,1]@f$ with declared exactness @f$e_u\geq 1@f$.
+ * @param v_rule Nonempty Line rule on @f$[-1,1]@f$ with declared exactness @f$e_v@f$.
+ * @return Triangle rule with exactness @f$\min(e_u-1,e_v)@f$ and @f$n_u n_v@f$ nodes.
+ * @throws InvalidArgumentException If a factor is invalid or
+ *         @f$n_u n_v@f$ exceeds @f$128^2@f$ points.
  * @throws ConvergenceException If the mapped weights do not reproduce measure
  *         @f$1/2@f$, for example after an overflowed product or when @p u_rule
  *         does not integrate linear functions exactly.
  */
 [[nodiscard]] QuadratureRule make_triangle_rule(
-    int requested_exactness, const QuadratureRule& u_rule, const QuadratureRule& v_rule);
-
-/**
- * @brief Reuse one line rule in both Duffy directions.
- * @details Equivalent to make_triangle_rule(requested_exactness, line_rule, line_rule),
- * with the same validation and sample-preservation contracts.
- * @param requested_exactness Minimum total degree @f$p@f$; must be in [0, 254],
- *        inclusive (see max_triangle_exactness()).
- * @param line_rule Canonical Line rule with @f$1\leq n\leq128@f$ points and
- *        trusted exactness @f$e\geq p+1@f$.
- * @return Triangle rule with exactness @f$e-1@f$ and @f$n^2@f$ samples.
- */
-[[nodiscard]] QuadratureRule make_triangle_rule(int requested_exactness, const QuadratureRule& line_rule);
+    const QuadratureRule& u_rule, const QuadratureRule& v_rule);
 
 /** @} */
 

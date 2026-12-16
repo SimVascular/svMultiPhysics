@@ -54,14 +54,9 @@ QuadratureRule make_wedge_rule(int requested_exactness)
         "Wedge generator: requested_exactness must be in [0, 254]");
 
     const auto line = make_gauss_legendre_rule(requested_exactness);
-    if (requested_exactness <= max_symmetric_triangle_exactness()) {
-        return make_wedge_rule(make_symmetric_triangle_rule(requested_exactness), line);
-    }
-
-    // The Duffy Jacobian adds one degree in u. Reuse the z rule if it covers that degree.
-    const auto triangle = line.polynomial_exactness() > requested_exactness
-        ? make_triangle_rule(requested_exactness, line)
-        : make_triangle_rule(requested_exactness, make_gauss_legendre_rule(requested_exactness + 1), line);
+    const auto triangle = requested_exactness <= max_symmetric_triangle_exactness()
+        ? make_symmetric_triangle_rule(requested_exactness)
+        : detail::make_gauss_triangle(requested_exactness, line);
     return make_wedge_rule(triangle, line);
 }
 
