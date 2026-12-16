@@ -3,7 +3,7 @@
 
 /**
  * @file test_WedgeQuadrature.cpp
- * @brief Wedge product rules, analytic moments and legacy WDG samples.
+ * @brief Wedge product rules, analytic moments and legacy WDG tables.
  */
 
 #include <gtest/gtest.h>
@@ -74,7 +74,7 @@ void expect_rule(const QuadratureRule& rule, std::size_t count, int degree)
     }
 }
 
-/// @test Reversing both factors must reverse the sample order and preserve each signed weight.
+/// @test Reversing both factors must reverse the node order and preserve each signed weight.
 TEST(WedgeImplementation, PreservesOrderDuplicatesAndSignedWeights)
 {
     const QuadratureRule triangle(CellFamily::Triangle, 0,
@@ -259,7 +259,7 @@ TEST(WedgeQualification, MaximumProductPreservesSamplesAndHighDegreeMoments)
     expect_moment(rule, 1, 2, 255);
 }
 
-/// @test Reorder all six samples to check the points and weights against both WDG tables.
+/// @test Check the six nodes and weights against both WDG tables in solver order.
 TEST(WedgeCompatibility, MatchesBothLegacyWdgTables)
 {
     // Both WDG tables in nn_elem_gip.h visit the lower z level first.

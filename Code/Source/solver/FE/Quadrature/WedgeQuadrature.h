@@ -19,10 +19,11 @@ namespace svmp::FE::quadrature {
  */
 
 /**
- * @brief Compose a triangle rule and a line rule on the reference wedge.
+ * @brief Tensor product of a triangle rule and a line rule on the reference wedge.
  *
- * The z index varies fastest. Sample @f$i n_z+j@f$ has point @f$(x_i,y_i,z_j)@f$
- * and weight @f$w_i^t w_j^z@f$. Both factors retain their supplied order,
+ * Triangle node @f$(x_i,y_i)@f$ and line node @f$z_j@f$ produce the wedge
+ * node @f$(x_i,y_i,z_j)@f$ with weight @f$w_i^t w_j^z@f$.
+ * The z index varies fastest. Both factors retain their supplied order,
  * including duplicate nodes and signed or zero weights. The solver's WDG
  * order requires a separate permutation.
  *
