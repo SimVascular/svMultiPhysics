@@ -19,6 +19,21 @@ namespace svmp::FE::quadrature {
  */
 
 /**
+ * @brief Generate a product rule on the unit triangle times @f$[-1,1]@f$.
+ *
+ * Requests through degree 19 use a symmetric triangle rule. Higher degrees
+ * use a Duffy triangle rule. The z direction uses Gauss-Legendre in both
+ * cases and varies fastest. Degree 2 gives the six-node WDG rule before
+ * the solver permutation.
+ *
+ * @param requested_exactness Minimum total degree in [0, 254].
+ * @return Wedge rule with the smaller of the two delivered factor degrees.
+ * @throws InvalidArgumentException If the request is outside [0, 254].
+ * @throws ConvergenceException If generation or weight validation fails.
+ */
+[[nodiscard]] QuadratureRule make_wedge_rule(int requested_exactness);
+
+/**
  * @brief Tensor product of a triangle rule and a line rule on the reference wedge.
  *
  * Triangle node @f$(x_i,y_i)@f$ and line node @f$z_j@f$ produce the wedge
@@ -27,36 +42,21 @@ namespace svmp::FE::quadrature {
  * including duplicate nodes and signed or zero weights. The solver's WDG
  * order requires a separate permutation.
  *
- * Hybrid Lobatto uses Lobatto nodes only along z. For reduced integration,
- * supply the reduced degree targets and matching factors.
+ * For hybrid Lobatto integration, supply a Lobatto rule only along z.
  *
- * @param pt Target total degree in x and y (0 to 254).
- * @param pz Target degree in z (0 to 255).
- * @param triangle_rule Nonempty Triangle rule of measure 1/2 and exactness
- *        @f$e_t\geq p_t@f$. Nodes must satisfy @f$x,y\geq 0@f$ and
+ * @param triangle_rule Nonempty Triangle rule of measure 1/2 and declared
+ *        exactness @f$e_t@f$. Nodes must satisfy @f$x,y\geq 0@f$ and
  *        @f$x+y\leq 1@f$ within roundoff.
  * @param line_rule Nonempty Line rule on @f$[-1,1]@f$ with measure 2 and
- *        declared exactness @f$e_z\geq p_z@f$.
+ *        declared exactness @f$e_z@f$.
  * @return Wedge rule with measure 1 and exactness @f$\min(e_t,e_z)@f$.
- * @throws InvalidArgumentException If a target or factor is invalid, or
- *         @f$n_t n_z@f$ exceeds 2097152 points.
+ * @throws InvalidArgumentException If a factor is invalid or
+ *         @f$n_t n_z@f$ exceeds @f$128^3@f$ points.
  * @throws ConvergenceException If product weights are nonfinite or fail to
  *         reproduce the wedge measure within roundoff.
  */
 [[nodiscard]] QuadratureRule make_wedge_rule(
-    int pt, int pz, const QuadratureRule& triangle_rule, const QuadratureRule& line_rule);
-
-/**
- * @brief Request the same degree from both wedge factors.
- * @details Equivalent to make_wedge_rule(p, p, triangle_rule, line_rule),
- * with the same ordering, validation and exceptions.
- * @param p Target total degree in [0, 254] after any reduction.
- * @param triangle_rule Rule on the unit right triangle.
- * @param line_rule Rule on @f$[-1,1]@f$.
- * @return Wedge rule with the smaller declared factor degree.
- */
-[[nodiscard]] QuadratureRule make_wedge_rule(
-    int p, const QuadratureRule& triangle_rule, const QuadratureRule& line_rule);
+    const QuadratureRule& triangle_rule, const QuadratureRule& line_rule);
 
 /** @} */
 

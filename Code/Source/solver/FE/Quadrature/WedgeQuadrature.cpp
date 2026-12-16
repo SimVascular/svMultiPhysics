@@ -3,7 +3,7 @@
 
 /**
  * @file WedgeQuadrature.cpp
- * @brief Compose supplied triangle and line rules on the reference wedge.
+ * @brief Generate or compose triangle and line rules on the reference wedge.
  * @ingroup FE_Quadrature
  */
 
@@ -12,6 +12,7 @@
 #include "FE/Common/FEException.h"
 #include "FE/Quadrature/DuffyQuadrature.h"
 #include "FE/Quadrature/GaussQuadrature.h"
+#include "FE/Quadrature/SymmetricTriangleQuadrature.h"
 #include "FE/Quadrature/TriangleQuadrature.h"
 
 #include <algorithm>
@@ -25,12 +26,10 @@ namespace {
 
 constexpr std::size_t kMaximumProductPoints = 128u * 128u * 128u;
 
-void validate_triangle_rule(const QuadratureRule& triangle_rule, int required_exactness)
+void validate_triangle_rule(const QuadratureRule& triangle_rule)
 {
     svmp::throw_if<InvalidArgumentException>(triangle_rule.cell_family() != svmp::CellFamily::Triangle,
         "Wedge generator: triangle_rule must have Triangle family");
-    svmp::throw_if<InvalidArgumentException>(triangle_rule.polynomial_exactness() < required_exactness,
-        "Wedge generator: triangle_rule exactness is below the requested degree");
 
     // A Duffy point on the sloping edge can round to x + y slightly above one.
     const auto outside = [](const QuadPoint& point) {
@@ -48,21 +47,34 @@ void validate_triangle_rule(const QuadratureRule& triangle_rule, int required_ex
 
 } // namespace
 
-QuadratureRule make_wedge_rule(
-    int pt, int pz, const QuadratureRule& triangle_rule, const QuadratureRule& line_rule)
+QuadratureRule make_wedge_rule(int requested_exactness)
 {
-    svmp::throw_if<InvalidArgumentException>(pt < 0 || pt > max_triangle_exactness(),
-        "Wedge generator: triangle degree target must be in [0, 254]");
-    svmp::throw_if<InvalidArgumentException>(pz < 0 || pz > max_gauss_legendre_exactness(),
-        "Wedge generator: line degree target must be in [0, 255]");
+    svmp::throw_if<InvalidArgumentException>(
+        requested_exactness < 0 || requested_exactness > max_triangle_exactness(),
+        "Wedge generator: requested_exactness must be in [0, 254]");
 
+    const auto line = make_gauss_legendre_rule(requested_exactness);
+    if (requested_exactness <= max_symmetric_triangle_exactness()) {
+        return make_wedge_rule(make_symmetric_triangle_rule(requested_exactness), line);
+    }
+
+    // The Duffy Jacobian adds one degree in u. Reuse the z rule if it covers that degree.
+    const auto triangle = line.polynomial_exactness() > requested_exactness
+        ? make_triangle_rule(requested_exactness, line)
+        : make_triangle_rule(requested_exactness, make_gauss_legendre_rule(requested_exactness + 1), line);
+    return make_wedge_rule(triangle, line);
+}
+
+QuadratureRule make_wedge_rule(const QuadratureRule& triangle_rule, const QuadratureRule& line_rule)
+{
     const std::size_t nt = triangle_rule.num_points();
     const std::size_t nz = line_rule.num_points();
     svmp::throw_if<InvalidArgumentException>(nt == 0 || nz == 0, "Wedge generator: empty input rule");
     svmp::throw_if<InvalidArgumentException>(nt > kMaximumProductPoints / nz,
         "Wedge generator: product exceeds 2097152 samples");
-    validate_triangle_rule(triangle_rule, pt);
-    detail::validate_line_rule(line_rule, pz, kMaximumProductPoints, "Wedge generator: line_rule");
+    validate_triangle_rule(triangle_rule);
+    detail::validate_line_rule(line_rule, /*required_exactness=*/0, kMaximumProductPoints,
+        "Wedge generator: line_rule");
 
     std::vector<QuadPoint> points(nt * nz);
     std::vector<double> weights(points.size());
@@ -79,12 +91,6 @@ QuadratureRule make_wedge_rule(
         "Wedge generator: output weights do not reproduce measure 1");
     const int degree = std::min(triangle_rule.polynomial_exactness(), line_rule.polynomial_exactness());
     return QuadratureRule(svmp::CellFamily::Wedge, degree, std::move(points), std::move(weights));
-}
-
-QuadratureRule make_wedge_rule(
-    int p, const QuadratureRule& triangle_rule, const QuadratureRule& line_rule)
-{
-    return make_wedge_rule(p, p, triangle_rule, line_rule);
 }
 
 } // namespace svmp::FE::quadrature
