@@ -5,9 +5,13 @@
  * @file test_fsils_commu.cpp
  * @brief Regression test for the sum of shared-node copies in FSILS (#842).
  *
- * Three processes share one node and contribute `1e16`, `-1e16` and `1`.
- * Summed in process order, every copy is exactly `1`. Adding the other copies
- * to the local one gave `(1 + 1e16) - 1e16 == 0` on the last process.
+ * Three processes share one node. In every order of the contributions, every
+ * copy must be the correctly rounded sum of the copies:
+ * - `1e16`, `-1e16` and `1` sum to `1`. Adding the other copies to the local
+ *   one gave `(1 + 1e16) - 1e16 == 0` on some processes, and adding them in
+ *   process order gives `0` on all of them for some orders.
+ * - `1`, `2^-53` and `2^-106` sum to `1 + 2^-52`, which compensated
+ *   (Neumaier) summation misses.
  *
  * The test is skipped unless it runs on three processes:
  * @code{.sh}
@@ -19,6 +23,10 @@
 #include "lhs.h"
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
 
 namespace {
 
@@ -45,7 +53,7 @@ private:
   bool owns_mpi_ = false;
 };
 
-TEST(FsilsCommu, SharedNodeSumIsExactOnEveryProcess)
+TEST(FsilsCommu, SharedNodeSumIsCorrectlyRoundedOnEveryProcess)
 {
   static MpiSession mpi_session;
   int rank = 0;
@@ -65,19 +73,33 @@ TEST(FsilsCommu, SharedNodeSumIsExactOnEveryProcess)
   fsi_linear_solver::fsils_commu_create(commu, MPI_COMM_WORLD);
   fsi_linear_solver::fsils_lhs_create(lhs, commu, 1, 1, 1, gNodes, rowPtr, colPtr, 0);
 
-  const double contribution[] = {1e16, -1e16, 1.0};
+  struct Case {
+    std::array<double, 3> contributions;
+    double sum;
+  };
+  const Case cases[] = {
+    {{1e16, -1e16, 1.0}, 1.0},
+    {{1.0, std::ldexp(1.0, -53), std::ldexp(1.0, -106)}, 1.0 + std::ldexp(1.0, -52)},
+  };
 
-  Vector<double> scalar(1);
-  scalar = contribution[rank];
-  fsi_linear_solver::fsils_commus(lhs, scalar);
-  EXPECT_EQ(scalar(0), 1.0) << "rank " << rank;
+  for (auto [contribution, sum] : cases) {
+    std::sort(contribution.begin(), contribution.end());
+    do {
+      Vector<double> scalar(1);
+      scalar = contribution[rank];
+      fsi_linear_solver::fsils_commus(lhs, scalar);
+      EXPECT_EQ(scalar(0), sum) << "rank " << rank << ", contributions " << contribution[0]
+                                << ", " << contribution[1] << ", " << contribution[2];
 
-  const int dof = 3;
-  Array<double> vector(dof, 1);
-  vector = contribution[rank];
-  fsi_linear_solver::fsils_commuv(lhs, dof, vector);
-  for (int i = 0; i < dof; i++) {
-    EXPECT_EQ(vector(i, 0), 1.0) << "rank " << rank << ", component " << i;
+      const int dof = 3;
+      Array<double> vector(dof, 1);
+      vector = contribution[rank];
+      fsi_linear_solver::fsils_commuv(lhs, dof, vector);
+      for (int i = 0; i < dof; i++) {
+        EXPECT_EQ(vector(i, 0), sum) << "rank " << rank << ", component " << i << ", contributions "
+                                     << contribution[0] << ", " << contribution[1] << ", " << contribution[2];
+      }
+    } while (std::next_permutation(contribution.begin(), contribution.end()));
   }
 }
 
