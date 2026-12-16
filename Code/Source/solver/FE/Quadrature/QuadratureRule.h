@@ -16,7 +16,7 @@
  * @brief Integration rules on canonical reference cells.
  *
  * @details
- * A QuadratureRule owns ordered reference coordinates and weights for
+ * A QuadratureRule stores ordered reference coordinates and weights for
  * @f[
  *   \int_{\hat K} f(\hat x)\,d\hat x
  *   \approx \sum_q w_q f(\hat x_q).
@@ -61,7 +61,7 @@ namespace svmp::FE::quadrature {
 using QuadPoint = math::Vector<double, 3>;
 
 /**
- * @brief Owning value type for quadrature rules on canonical reference cells.
+ * @brief Quadrature rule on a canonical reference cell.
  *
  * Construction requires:
  *
