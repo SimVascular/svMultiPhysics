@@ -10,8 +10,8 @@
  * - `1e16`, `-1e16` and `1` sum to `1`. Adding the other copies to the local
  *   one gave `(1 + 1e16) - 1e16 == 0` on some processes, and adding them in
  *   process order gives `0` on all of them for some orders.
- * - `1`, `2^-53` and `2^-106` sum to `1 + 2^-52`, which compensated
- *   (Neumaier) summation misses.
+ * - `1`, `2^-53` and `2^-106` sum to `1 + 2^-52`: `1 + 2^-53` is halfway
+ *   between `1` and `1 + 2^-52`, and `2^-106` breaks the tie.
  *
  * The test is skipped unless it runs on three processes:
  * @code{.sh}

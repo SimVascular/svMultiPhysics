@@ -50,8 +50,9 @@ TEST(ExactSum, RecoversTermsLostToCancellation) {
     expect_sum_in_every_order({1.0, 1e16, -1e16, -1.0}, 0.0);
 }
 
-TEST(ExactSum, RoundsCorrectlyWhereCompensatedSummationDoesNot) {
-    // Neumaier summation gives 1 in every order.
+TEST(ExactSum, RoundsSumsThatNeedMoreThanTwoDoubles) {
+    // 1 + 2^-53 is halfway between 1 and 1 + 2^-52, and 2^-106 breaks the tie.
+    // The exact sum needs 107 significant bits, more than two doubles hold.
     expect_sum_in_every_order({1.0, std::ldexp(1.0, -53), std::ldexp(1.0, -106)}, 1.0 + std::ldexp(1.0, -52));
 }
 
