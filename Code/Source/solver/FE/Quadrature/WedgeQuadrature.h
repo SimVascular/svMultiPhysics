@@ -37,7 +37,7 @@ namespace svmp::FE::quadrature {
  *        @f$x+y\leq 1@f$ within roundoff.
  * @param line_rule Nonempty Line rule on @f$[-1,1]@f$ with measure 2 and
  *        declared exactness @f$e_z\geq p_z@f$.
- * @return Owning Wedge rule with measure 1 and exactness @f$\min(e_t,e_z)@f$.
+ * @return Wedge rule with measure 1 and exactness @f$\min(e_t,e_z)@f$.
  * @throws InvalidArgumentException If a target or factor is invalid, or
  *         @f$n_t n_z@f$ exceeds 2097152 points.
  * @throws ConvergenceException If product weights are nonfinite or fail to
@@ -53,7 +53,7 @@ namespace svmp::FE::quadrature {
  * @param p Target total degree in [0, 254] after any reduction.
  * @param triangle_rule Rule on the unit right triangle.
  * @param line_rule Rule on @f$[-1,1]@f$.
- * @return Owning Wedge rule with the smaller declared factor degree.
+ * @return Wedge rule with the smaller declared factor degree.
  */
 [[nodiscard]] QuadratureRule make_wedge_rule(
     int p, const QuadratureRule& triangle_rule, const QuadratureRule& line_rule);
