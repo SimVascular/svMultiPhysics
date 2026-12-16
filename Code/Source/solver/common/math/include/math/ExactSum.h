@@ -23,9 +23,6 @@ namespace svmp::math {
  * double ordinary = (1e16 + 1.0) - 1e16;  // 0, since 1e16 + 1 rounds to 1e16
  * double exact = exact_sum(terms);        // 1
  * @endcode
- * Compensated (Neumaier) summation recovers that example but is not always
- * correctly rounded either: for the terms 1, 2^-53 and 2^-106 it returns 1,
- * while the correctly rounded sum is 1 + 2^-52.
  *
  * The algorithm keeps the running sum exactly, as a short list of
  * nonoverlapping partial sums built with error-free additions, and rounds once
