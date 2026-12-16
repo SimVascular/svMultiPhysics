@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.15.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>svMultiPhysics: solver/FE/Quadrature/QuadrilateralQuadrature.cpp File Reference</title>
+<title>svMultiPhysics: solver/FE/Quadrature/TensorProductQuadrature.cpp File Reference</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -102,24 +102,27 @@ $(function() {
 <div class="header">
   <div class="summary">
 <a href="#func-members">Functions</a>  </div>
-  <div class="headertitle"><div class="title">QuadrilateralQuadrature.cpp File Reference<div class="ingroups"><a class="el" href="group___f_e.html">FE Library</a> &raquo; <a class="el" href="group___f_e___quadrature.html">Quadrature</a></div></div></div>
+  <div class="headertitle"><div class="title">TensorProductQuadrature.cpp File Reference<div class="ingroups"><a class="el" href="group___f_e.html">FE Library</a> &raquo; <a class="el" href="group___f_e___quadrature.html">Quadrature</a></div></div></div>
 </div><!--header-->
 <div class="contents">
 
-<p>Compose supplied line rules on the reference square.  
+<p>Tensor products of line rules on the reference square and cube.  
 <a href="#details">More...</a></p>
-<div class="textblock"><code>#include &quot;<a class="el" href="_quadrilateral_quadrature_8h_source.html">FE/Quadrature/QuadrilateralQuadrature.h</a>&quot;</code><br />
+<div class="textblock"><code>#include &quot;<a class="el" href="_hexahedron_quadrature_8h_source.html">FE/Quadrature/HexahedronQuadrature.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="_quadrilateral_quadrature_8h_source.html">FE/Quadrature/QuadrilateralQuadrature.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="_f_e_exception_8h_source.html">FE/Common/FEException.h</a>&quot;</code><br />
 <code>#include &quot;FE/Quadrature/DuffyQuadrature.h&quot;</code><br />
 <code>#include &quot;<a class="el" href="_gauss_quadrature_8h_source.html">FE/Quadrature/GaussQuadrature.h</a>&quot;</code><br />
 <code>#include &lt;algorithm&gt;</code><br />
+<code>#include &lt;array&gt;</code><br />
+<code>#include &lt;cmath&gt;</code><br />
 <code>#include &lt;cstddef&gt;</code><br />
 <code>#include &lt;utility&gt;</code><br />
 <code>#include &lt;vector&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
-Include dependency graph for QuadrilateralQuadrature.cpp:</div>
+Include dependency graph for TensorProductQuadrature.cpp:</div>
 <div class="dyncontent">
-<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="_quadrilateral_quadrature_8cpp__incl.svg" width="1764" height="392"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
+<div class="center"><iframe scrolling="no" loading="lazy" frameborder="0" src="_tensor_product_quadrature_8cpp__incl.svg" width="1906" height="392"><p><b>This browser is not able to show SVG: try Firefox, Chrome, Safari, or Opera instead.</b></p></iframe></div>
 </div>
 </div><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
@@ -128,9 +131,13 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga904a403a06d98921a92a07cc38fabb40"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tensor product of two line rules on \([-1,1]^2\).  <br /></td></tr>
 <tr class="memitem:gaa4266dfd51d5df1ea6e5d7488b588ec1" id="r_gaa4266dfd51d5df1ea6e5d7488b588ec1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="group___f_e___quadrature.html#gaa4266dfd51d5df1ea6e5d7488b588ec1">svmp::FE::quadrature::make_quadrilateral_rule</a> (int p, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;line_rule)</td></tr>
 <tr class="memdesc:gaa4266dfd51d5df1ea6e5d7488b588ec1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reuse one line rule in both directions of \([-1,1]^2\).  <br /></td></tr>
+<tr class="memitem:ga4cbeda45ac21b62e7e99ca9a7e40b28e" id="r_ga4cbeda45ac21b62e7e99ca9a7e40b28e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="group___f_e___quadrature.html#ga4cbeda45ac21b62e7e99ca9a7e40b28e">svmp::FE::quadrature::make_hexahedron_rule</a> (int px, int py, int pz, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;x_rule, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;y_rule, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;z_rule)</td></tr>
+<tr class="memdesc:ga4cbeda45ac21b62e7e99ca9a7e40b28e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tensor product of three line rules on \([-1,1]^3\).  <br /></td></tr>
+<tr class="memitem:ga582f65af6fe8d3b81bca5fb0c3b1dd02" id="r_ga582f65af6fe8d3b81bca5fb0c3b1dd02"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="group___f_e___quadrature.html#ga582f65af6fe8d3b81bca5fb0c3b1dd02">svmp::FE::quadrature::make_hexahedron_rule</a> (int p, const <a class="el" href="classsvmp_1_1_f_e_1_1quadrature_1_1_quadrature_rule.html">QuadratureRule</a> &amp;line_rule)</td></tr>
+<tr class="memdesc:ga582f65af6fe8d3b81bca5fb0c3b1dd02"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reuse one line rule in all three directions of \([-1,1]^3\).  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Compose supplied line rules on the reference square. </p>
+<div class="textblock"><p>Tensor products of line rules on the reference square and cube. </p>
 </div></div><!-- contents -->
 <!-- start footer part -->
 <hr class="footer"/><address class="footer"><small>

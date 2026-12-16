@@ -1,5 +1,5 @@
 <map id="solver/FE/Quadrature/QuadrilateralQuadrature.h" name="solver/FE/Quadrature/QuadrilateralQuadrature.h">
-<area shape="rect" id="Node000001" title="Tensor product quadrature on the reference square." alt="" coords="13,5,208,50"/>
-<area shape="rect" id="Node000002" href="$_quadrilateral_quadrature_8cpp.html" title="Compose supplied line rules on the reference square." alt="" coords="5,98,216,143"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="112,64,113,99,108,97,109,68"/>
+<area shape="rect" id="Node000001" title="Tensor product quadrature on the reference square." alt="" coords="16,5,211,50"/>
+<area shape="rect" id="Node000002" href="$_tensor_product_quadrature_8cpp.html" title="Tensor products of line rules on the reference square and cube." alt="" coords="5,98,222,143"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="115,64,116,99,111,97,112,68"/>
 </map>

@@ -14,16 +14,16 @@
 <area shape="poly" id="edge16_Node000001_Node000018" title=" " alt="" coords="2721,33,2837,51,2957,78,3006,97,3000,97,2956,84,2836,56,2721,38"/>
 <area shape="rect" id="Node000019" href="$_quadrature_rule_8cpp.html" title="Internal construction and structural validation for quadrature rules." alt="" coords="3157,98,3316,143"/>
 <area shape="poly" id="edge17_Node000001_Node000019" title=" " alt="" coords="2721,22,2816,28,2923,38,3036,55,3146,78,3195,98,3189,97,3145,84,3035,60,2923,44,2816,33,2721,27"/>
-<area shape="rect" id="Node000020" href="$_quadrilateral_quadrature_8cpp.html" title="Compose supplied line rules on the reference square." alt="" coords="3339,98,3550,143"/>
-<area shape="poly" id="edge18_Node000001_Node000020" title=" " alt="" coords="2721,20,2850,25,3002,35,3166,52,3328,78,3389,97,3384,97,3326,84,3165,57,3002,40,2850,30,2722,25"/>
-<area shape="rect" id="Node000021" href="$_symmetric_tetrahedron_quadrature_8cpp.html" title="Symmetric tetrahedron tables and ordered barycentric permutations." alt="" coords="3573,98,3846,143"/>
-<area shape="poly" id="edge19_Node000001_Node000021" title=" " alt="" coords="2721,18,2891,22,3101,31,3332,49,3562,78,3640,97,3634,97,3561,84,3331,55,3101,37,2891,27,2722,23"/>
-<area shape="rect" id="Node000022" href="$_symmetric_triangle_quadrature_8cpp.html" title="Fixed, contained Dunavant tables and ordered symmetry expansion." alt="" coords="3870,98,4117,143"/>
-<area shape="poly" id="edge20_Node000001_Node000022" title=" " alt="" coords="2721,20,3315,38,3630,55,3760,66,3859,78,3931,97,3926,97,3859,84,3760,71,3630,61,3315,44,2722,26"/>
-<area shape="rect" id="Node000023" href="$_tetrahedron_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into tetrahedron rules." alt="" coords="4142,98,4344,143"/>
-<area shape="poly" id="edge21_Node000001_Node000023" title=" " alt="" coords="2721,18,3040,21,3447,30,3842,48,4006,62,4130,78,4192,98,4186,97,4129,84,4005,67,3842,54,3446,36,3040,27,2721,24"/>
-<area shape="rect" id="Node000024" href="$_triangle_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into triangle rules." alt="" coords="4368,98,4544,143"/>
-<area shape="poly" id="edge22_Node000001_Node000024" title=" " alt="" coords="2721,20,3625,40,4089,57,4257,67,4357,78,4412,97,4406,97,4356,84,4256,72,4088,62,3625,45,2722,25"/>
+<area shape="rect" id="Node000020" href="$_symmetric_tetrahedron_quadrature_8cpp.html" title="Symmetric tetrahedron tables and ordered barycentric permutations." alt="" coords="3340,98,3613,143"/>
+<area shape="poly" id="edge18_Node000001_Node000020" title=" " alt="" coords="2721,22,3002,39,3165,56,3327,78,3404,97,3399,97,3327,84,3165,61,3001,45,2722,27"/>
+<area shape="rect" id="Node000021" href="$_symmetric_triangle_quadrature_8cpp.html" title="Fixed, contained Dunavant tables and ordered symmetry expansion." alt="" coords="3637,98,3884,143"/>
+<area shape="poly" id="edge19_Node000001_Node000021" title=" " alt="" coords="2721,22,3200,43,3447,59,3626,78,3697,97,3692,97,3625,84,3446,64,3200,48,2722,27"/>
+<area shape="rect" id="Node000022" href="$_tensor_product_quadrature_8cpp.html" title="Tensor products of line rules on the reference square and cube." alt="" coords="3908,98,4124,143"/>
+<area shape="poly" id="edge20_Node000001_Node000022" title=" " alt="" coords="2721,20,2995,25,3334,36,3660,53,3794,65,3897,78,3961,97,3956,97,3896,84,3794,70,3659,58,3333,41,2995,30,2722,25"/>
+<area shape="rect" id="Node000023" href="$_tetrahedron_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into tetrahedron rules." alt="" coords="4148,98,4351,143"/>
+<area shape="poly" id="edge21_Node000001_Node000023" title=" " alt="" coords="2721,18,3042,21,3450,30,3848,48,4012,62,4137,78,4198,98,4193,97,4136,84,4011,67,3847,54,3450,36,3042,27,2722,24"/>
+<area shape="rect" id="Node000024" href="$_triangle_quadrature_8cpp.html" title="Validated composition of supplied line quadrature into triangle rules." alt="" coords="4375,98,4551,143"/>
+<area shape="poly" id="edge22_Node000001_Node000024" title=" " alt="" coords="2721,20,3628,39,4094,57,4263,67,4364,78,4418,97,4413,97,4362,84,4262,72,4094,62,3628,45,2722,25"/>
 <area shape="rect" id="Node000025" href="$_fourier_interpolation_8h_source.html" title=" " alt="" coords="2580,393,2786,421"/>
 <area shape="poly" id="edge23_Node000001_Node000025" title=" " alt="" coords="2510,38,2478,58,2454,83,2444,103,2439,122,2442,140,2454,158,2468,170,2486,179,2533,192,2591,199,2655,202,2783,201,2838,201,2881,205,2935,211,2983,211,3070,207,3109,211,3147,222,3183,245,3220,282,3227,294,3230,306,3227,318,3219,330,3055,357,2779,395,2779,390,3054,351,3216,326,3222,316,3225,306,3222,296,3216,285,3180,249,3145,227,3108,216,3070,213,2984,216,2934,216,2880,210,2837,207,2783,206,2655,207,2591,205,2532,198,2484,184,2465,174,2450,161,2437,141,2434,122,2439,101,2450,79,2475,54,2505,40"/>
 <area shape="rect" id="Node000075" href="$_vector_8h_source.html" title=" " alt="" coords="2272,106,2390,134"/>
