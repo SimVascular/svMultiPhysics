@@ -50,7 +50,7 @@ namespace svmp::FE::quadrature {
  * renormalization is applied.
  *
  * @param[in] requested_exactness Minimum total degree in [0, 19], inclusive.
- * @return Owning Triangle rule reporting its delivered polynomial exactness.
+ * @return Triangle rule reporting its delivered polynomial exactness.
  * @throws InvalidArgumentException If the request is outside [0, 19], checked
  *         before table selection or allocation.
  */
