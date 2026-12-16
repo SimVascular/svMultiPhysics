@@ -35,7 +35,7 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_tetrahedron_centroid_rule();
 
 /**
- * @brief Generate a tetrahedron rule with at least the requested total degree.
+ * @brief Generate a tetrahedron rule with the minimum requested polynomial exactness.
  *
  * Requests through degree 8 use make_symmetric_tetrahedron_rule(). Higher
  * degrees use a Duffy rule with Gauss-Legendre factors of minimum degrees

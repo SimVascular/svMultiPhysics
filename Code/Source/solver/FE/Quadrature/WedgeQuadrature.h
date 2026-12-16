@@ -23,8 +23,8 @@ namespace svmp::FE::quadrature {
  *
  * Requests through degree 19 use a symmetric triangle rule. Higher degrees
  * use a Duffy triangle rule. The z direction uses Gauss-Legendre in both
- * cases and varies fastest. Degree 2 gives the six-node WDG rule before
- * the solver permutation.
+ * cases. Degree 2 gives the six-node WDG rule before the solver
+ * permutation.
  *
  * @param requested_exactness Minimum total degree in [0, 254].
  * @return Wedge rule with the smaller of the two delivered factor degrees.
@@ -42,7 +42,8 @@ namespace svmp::FE::quadrature {
  * including duplicate nodes and signed or zero weights. The solver's WDG
  * order requires a separate permutation.
  *
- * For hybrid Lobatto integration, supply a Lobatto rule only along z.
+ * The triangle and line rules may independently use Gauss-Legendre or Lobatto
+ * rules.
  *
  * @param triangle_rule Nonempty Triangle rule of measure 1/2 and declared
  *        exactness @f$e_t@f$. Nodes must satisfy @f$x,y\geq 0@f$ and

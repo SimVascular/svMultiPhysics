@@ -20,8 +20,13 @@ namespace svmp::FE::quadrature {
 
 /**
  * @brief Generate a Gauss-Legendre product rule on @f$[-1,1]^2@f$.
+ *
+ * The rule lists all y coordinates for each x before moving to the next x.
+ * For a @f$2 \times 2@f$ rule, the point order is
+ * @f$(x_0,y_0),\ (x_0,y_1),\ (x_1,y_0),\ (x_1,y_1)@f$.
+ *
  * @param requested_exactness Minimum total degree in [0, 255].
- * @return Quad rule with the same Gauss rule on both axes, y varying fastest.
+ * @return Quad rule with the same Gauss rule on both axes.
  *         The reported exactness is the degree delivered by the line rule.
  * @throws InvalidArgumentException If the request is outside [0, 255].
  * @throws ConvergenceException If generation or weight validation fails.
@@ -34,7 +39,8 @@ namespace svmp::FE::quadrature {
  * Each factor must be a nonempty Line rule on @f$[-1,1]@f$ with weights
  * summing to 2 within roundoff.
  *
- * The y index varies fastest. Node @f$i n_y + j@f$ has coordinates
+ * For each @f$x_i@f$, the points follow the order of @p y_rule.
+ * Node @f$i n_y + j@f$ has coordinates
  * @f$(x_i,y_j,0)@f$ and weight @f$w_i^x w_j^y@f$. Both factors retain
  * their order, including duplicate nodes and signed or zero weights.
  *

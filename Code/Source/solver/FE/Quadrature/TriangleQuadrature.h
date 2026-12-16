@@ -19,7 +19,7 @@ namespace svmp::FE::quadrature {
  */
 
 /**
- * @brief Return the project bound on requested triangle exactness.
+ * @brief Return the upper limit on requested triangle exactness.
  * @return 254, permitting a 128-point Gauss factor.
  */
 [[nodiscard]] constexpr int max_triangle_exactness() noexcept
@@ -34,7 +34,7 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_triangle_centroid_rule();
 
 /**
- * @brief Generate a triangle rule with at least the requested total degree.
+ * @brief Generate a triangle rule with the minimum requested polynomial exactness.
  *
  * Requests through degree 19 use make_symmetric_triangle_rule(). Higher
  * degrees use a Duffy rule with Gauss-Legendre factors of minimum degrees
@@ -48,7 +48,7 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_triangle_rule(int requested_exactness);
 
 /**
- * @brief Compose two canonical line rules into a Duffy triangle rule.
+ * @brief Transpose the product of two canonical line rules into a Duffy triangle rule.
  *
  * @details Duffy maps the unit square onto @f$x,y\geq0,\ x+y\leq1@f$ by
  * @f$(x,y)=(u,(1-u)v)@f$, collapsing the edge @f$u=1@f$ to vertex @f$(1,0)@f$.
