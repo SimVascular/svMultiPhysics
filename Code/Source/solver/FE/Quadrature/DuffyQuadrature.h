@@ -13,7 +13,7 @@
 #include <span>
 #include <utility>
 
-// Internal helpers shared by the triangle and tetrahedron Duffy generators.
+// Internal helpers for Duffy and tensor product quadrature.
 namespace svmp::FE::quadrature::detail {
 
 /** @cond INTERNAL */
