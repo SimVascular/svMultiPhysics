@@ -34,7 +34,7 @@ jobs:
     container: simvascular/libraries:latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Run Ubuntu tests
         uses: ./.github/actions/test-ubuntu
         with:
@@ -46,6 +46,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Run macOS tests
         uses: ./.github/actions/test-macos

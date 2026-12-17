@@ -19,7 +19,7 @@ This directory contains GitHub Actions workflows for tests, checks, Docker build
 - **Required Summary**: Reports the single `Required Tests Summary` check used by branch protection, including when platform tests are skipped
 
 **Jobs**:
-1. `check-for-changes`: Determines if fast tests should run based on file changes in important directories. Uses `dorny/paths-filter@v3` to filter directories.
+1. `check-for-changes`: Determines if fast tests should run based on file changes in important directories. Uses `dorny/paths-filter@v4` to filter directories.
 2. `test-ubuntu`: Runs tests in Ubuntu environment through `actions/test-ubuntu/action.yml`. Triggered only if `check-for-changes` returns `run_tests = true`
 3. `test-macos`: Runs tests on macOS through `actions/test-macos/action.yml`. Triggered only if `check-for-changes` returns `run_tests = true`
 4. `required-tests-summary`: Coordinates test results for branch protection. It succeeds when both platform jobs pass or when they are intentionally skipped, and fails when a required job fails or the execution decision cannot be determined.
