@@ -1017,41 +1017,27 @@ face_element_tangents(const ComMod &com_mod, const faceType &lFa, const int e,
     v(i) = lX(i, a) - lX(i, b);
   }
 
-  // The sign turns the normal at the Gauss point to the side of 'outward', the
-  // normal of the flat face through the corner nodes, which is itself turned
-  // to the side of v so that it points out of the element. 'outward' is the
-  // same at every Gauss point of the face, and the normal at a Gauss point of
-  // a curved face gets the right sign as long as it stays within 90 degrees
-  // of 'outward'.
-  //
-  Vector<double> outward(v);
 
-  if (insd > 0) {
-    // 'outward' is the cross product of two tangents of the flat face: the
-    // edges from the first corner, or the diagonals of a quadrilateral (the
-    // corners come first in the face node ordering).
-    const bool quadrilateral = (lFa.eType == ElementType::QUD4) ||
-        (lFa.eType == ElementType::QUD8) || (lFa.eType == ElementType::QUD9);
-    Array<double> corner_tangents(nsd, insd);
+  double outward = utils::cross(xXi) * v;
+  const auto& msh = com_mod.msh[lFa.iM];
+  if (!msh.lShpF) {
+    Array<double> xi(nsd,msh.eNoN), xiXi(nsd,insd), Nxi = msh.Nx.slice(0), Nxe(nsd,msh.eNoN), ks(nsd,nsd);
+    double Jac;
+    get_nodal_xi(nsd, msh.eType, msh.eNoN, xi);
+    gnn(msh.eNoN, nsd, nsd, Nxi, lX, Nxe, Jac, ks);
 
-    for (int i = 0; i < nsd; i++) {
-      if (quadrilateral) {
-        corner_tangents(i,0) = lX(i, ptr(2)) - lX(i, ptr(0));
-        corner_tangents(i,1) = lX(i, ptr(3)) - lX(i, ptr(1));
-      } else {
-        for (int k = 0; k < insd; k++) {
-          corner_tangents(i,k) = lX(i, ptr(k+1)) - lX(i, ptr(0));
+    for (int c = 0; c < eNoNb; c++) {
+      for (int i = 0; i < insd; i++) {
+        for (int j = 0; j < nsd; j++) {
+          xiXi(j,i) = xiXi(j,i) + Nx(i,c)*xi(j,ptr(c));
         }
       }
     }
-
-    outward = utils::cross(corner_tangents);
-    if (outward * v < 0.0) {
-      outward = -outward;
-    }
+    outward = utils::cross(xiXi) * (xi.col(a) - xi.col(b)) * Jac;
   }
 
-  const double outward_sign = (utils::cross(xXi) * outward < 0.0) ? -1.0 : 1.0;
+  const double outward_sign = (outward < 0.0) ? -1.0 : 1.0;
+
 
   return {xXi, outward_sign};
 }
