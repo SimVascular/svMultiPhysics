@@ -9,7 +9,8 @@ from pathlib import Path
 
 
 START = re.compile(r"^\s*(\w+)\s+(\d+)-(\d+)(s?)\s+")
-BLOCKS = re.compile(r"^\S+\s+([\[!])([^\]!]+)[\]!]\s+([\[!])([^\]!]+)[\]!]")
+BLOCK = r"(\[[^\]!]+\]|![^\]!]+!)"
+BLOCKS = re.compile(rf"^\S+\s+{BLOCK}\s+{BLOCK}")
 RESIDUALS = ("Ri/R1", "Ri/R0", "R/Ri")
 
 
@@ -24,8 +25,9 @@ def read_history(path):
         if not blocks:
             raise ValueError(f"{path}:{number}: unrecognized iteration row")
         eq, step, iteration, saved = start.groups()
-        nl_status, nl, ls_status, ls = blocks.groups()
-        nl, ls = nl.split(), ls.split()
+        nl_block, ls_block = blocks.groups()
+        nl_status, ls_status = nl_block[0], ls_block[0]
+        nl, ls = nl_block[1:-1].split(), ls_block[1:-1].split()
         if len(nl) != 4 or len(ls) != 3:
             raise ValueError(f"{path}:{number}: unexpected history columns")
         key = (int(step), eq, int(iteration))
