@@ -171,17 +171,28 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
   Array<double> lnV(nsd,eNoN); 
   Vector<double> N(eNoN); 
   Array<double> Nx(nsd,eNoN);
+  Vector<int> own(eNoN);
 
-  // First creating the norm field
+  // Kind of each face and node: 0 for nodes on no face, 2 for faces with a
+  // no-slip condition (steady zero Dirichlet velocity in every direction, or
+  // CMM) and their nodes, 1 for the others. A face node takes the values of
+  // the faces of its kind only, averaged where several of them meet.
   //
-  for (int iFa = 0; iFa < lM.nFa; iFa++) {
-    auto& fa = lM.fa[iFa];
+  std::vector<int> faKind(lM.nFa, 1);
+  for (const auto& bc : eq.bc) {
+    bool zeroDir = utils::btest(bc.bType, enum_int(BoundaryConditionType::bType_Dir)) &&
+        utils::btest(bc.bType, enum_int(BoundaryConditionType::bType_std)) && bc.g == 0.0 &&
+        bc.eDrn.min() == 0 && bc.eDrn.max() == 0;
+    if (&com_mod.msh[bc.iM] == &lM && (zeroDir || utils::btest(bc.bType, enum_int(BoundaryConditionType::bType_CMM)))) {
+      faKind[bc.iFa] = 2;
+    }
+  }
 
-    for (int a = 0; a < fa.nNo; a++) {
-      int Ac = fa.gN(a);
-      for (int i = 0; i < nsd; i++) {
-        gnV(i,Ac) = fa.nV(i,a);
-      }
+  Vector<int> kind(tnNo);
+  for (int iFa = 0; iFa < lM.nFa; iFa++) {
+    for (int a = 0; a < lM.fa[iFa].nNo; a++) {
+      int Ac = lM.fa[iFa].gN(a);
+      kind(Ac) = std::max(kind(Ac), faKind[iFa]);
     }
   }
 
@@ -219,6 +230,11 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
 
   for (int iFa = 0; iFa < lM.nFa; iFa++) {
     auto& fa = lM.fa[iFa];
+
+    // The norm field of this face only
+    for (int a = 0; a < fa.nNo; a++) {
+      gnV.set_col(fa.gN(a), fa.nV.col(a));
+    }
 
     for (int e = 0; e < fa.nEl; e++) {
       int Ec = fa.gE(e);
@@ -259,7 +275,14 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
         pl(a) = lY(nsd,Ac);
       }
 
-      nV = nV / fa.eNoN;
+      int nOnFace = 0;
+      for (int a = 0; a < eNoN; a++) {
+        bool onFace = !utils::is_zero(utils::norm_squared(lnV.col(a)));
+        own(a) = kind(lM.IEN(a,Ec)) == (onFace ? faKind[iFa] : 0);
+        nOnFace = nOnFace + onFace;
+      }
+
+      nV = nV / nOnFace;
       double Jac;
 
       for (int a = 0; a < eNoN; a++) {
@@ -337,6 +360,9 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
         // Mapping Tau into the nodes by assembling it into a local vector
         //
         for (int a = 0; a < eNoN; a++) {
+          if (!own(a)) {
+            continue;
+          }
           int Ac = lM.IEN(a,Ec);
           sF(iA,Ac) = sF(iA,Ac) + w*N(a);
 
@@ -345,6 +371,10 @@ void bpost(Simulation* simulation, const mshType& lM, Array<double>& wss, Array<
           }
         }
       }
+    }
+
+    for (int a = 0; a < fa.nNo; a++) {
+      gnV.set_col(fa.gN(a), Vector<double>(nsd));
     }
   }
 
