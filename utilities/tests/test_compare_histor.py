@@ -75,6 +75,13 @@ class CompareHistorTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("expected 1-2", result.stdout)
 
+    def test_mismatched_status_delimiters_are_rejected(self):
+        for old, new in (("08]", "08!"), ("68]", "68!"), ("[45", "!45"), ("[0", "!0")):
+            with self.subTest(delimiter=old):
+                result = self.compare(HISTORY.replace(old, new))
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("unrecognized iteration row", result.stderr)
+
     def test_unparseable_iteration_row_is_an_error(self):
         result = self.compare(HISTORY.replace(MS, " MS 1-1s broken row\n"))
         self.assertEqual(result.returncode, 2)
