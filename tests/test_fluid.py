@@ -111,6 +111,20 @@ def test_pipe_RCR_sv0D(n_proc):
     run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
 
 
+def test_Tpipe_svZeroD_Dir(n_proc):
+    test_folder = "Tpipe_svZeroD_Dir"
+    t_max = 50
+    run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
+
+
+def test_Tpipe_svOneD_2faces(n_proc):
+    if n_proc < 2:
+        pytest.skip("Needs one MPI process per 1D model (2 models)")
+    test_folder = "Tpipe_svOneD_2faces"
+    t_max = 50
+    run_with_reference(base_folder, test_folder, fields, n_proc, t_max)
+
+
 def test_driven_cavity_2d(n_proc):
     test_folder = "driven_cavity_2d"
     t_max = 2

@@ -6,7 +6,7 @@
 #include <bitset>
 #include <cerrno>
 #include <chrono>
-#include <cmath> 
+#include <cmath>
 #include <limits>
 #include <system_error>
 

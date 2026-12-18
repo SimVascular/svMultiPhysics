@@ -193,12 +193,13 @@ jobs:
           test "${actual}" = "${expected}"
           printf '%s\n' "${actual}"
 
-      - name: Build pinned svZeroDSolver and run integration tests
+      - name: Build pinned svZeroDSolver and svOneDSolver and run integration tests
         shell: bash
         run: |
           source "${GITHUB_WORKSPACE}/.github/actions/ci-helpers.sh"
           zero_commit=$(ci_resolve_svzerodsolver "${GITHUB_WORKSPACE}/release.json")
           ci_build_svzerodsolver "$(nproc)" "${zero_commit}"
+          ci_build_svonedsolver "$(nproc)" "${GITHUB_WORKSPACE}/release.json"
           export SVMP_SOLVER_EXECUTABLE="${GITHUB_WORKSPACE}/build/svMultiPhysics-build/bin/svmultiphysics"
           ci_run_integration_tests 2 1
 
@@ -365,6 +366,11 @@ jobs:
         shell: bash
         run: |
           source "${GITHUB_WORKSPACE}/.github/actions/ci-helpers.sh"
+          # The svZeroDSolver package doesn't register its library folder with
+          # the dynamic loader, so the sv0D test cases find the interface
+          # library through LD_LIBRARY_PATH.
+          read -r _ interface < <(ci_installed_svmultiphysics_paths)
+          export LD_LIBRARY_PATH="$(dirname "${interface}")${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
           ci_run_installed_svmultiphysics_tests \
             "${GITHUB_WORKSPACE}/test-results/${SVMP_SOLVER_CONFIGURATION}.xml" \
             /opt/conda/bin/conda

@@ -2,7 +2,7 @@
     <GeneralSimulationParameters>
         <Continue_previous_simulation>false</Continue_previous_simulation>
         <Number_of_spatial_dimensions>3</Number_of_spatial_dimensions>
-        <Number_of_time_steps>500</Number_of_time_steps>
+        <Number_of_time_steps>50</Number_of_time_steps>
         <Time_step_size>0.005</Time_step_size>
         <Spectral_radius_of_infinite_time_step>0.5</Spectral_radius_of_infinite_time_step>
         <Increment_in_saving_restart_files>10000</Increment_in_saving_restart_files>
@@ -55,7 +55,6 @@
 
         <svOneDSolver_interface>
             <Coupling_type> semi-implicit </Coupling_type>
-            <Shared_library> /Users/taeoukkim/Desktop/Simvascular_solvers/1Dsolver/svOneDSolver/build/lib/libsvoned_interface.dylib </Shared_library>
         </svOneDSolver_interface>
 
 

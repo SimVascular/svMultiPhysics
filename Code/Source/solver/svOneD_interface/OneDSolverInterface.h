@@ -4,9 +4,11 @@
 #ifndef ONEDSOLVER_INTERFACE_H
 #define ONEDSOLVER_INTERFACE_H
 
-#include <dlfcn.h>
+#include <memory>
 #include <string>
 #include <stdexcept>
+
+#include "shared_library/SharedLibrary.h"
 
 /// @brief Wrapper class for dynamically loading and calling the 1D solver shared library.
 ///
@@ -36,10 +38,16 @@
 class OneDSolverInterface {
  public:
   OneDSolverInterface() = default;
-  ~OneDSolverInterface();
 
-  /// @brief Load the 1D solver shared library from the given path.
-  void load_library(const std::string& interface_lib);
+  /// @brief Load the svOneDSolver interface library and get pointers to its
+  ///   interface functions.
+  ///
+  /// @param[in] library_folder Folder containing the library, or empty to
+  ///   search the dynamic loader path.
+  ///
+  /// @throws svmp::DependencyException if the library or any of the
+  ///   functions cannot be loaded.
+  void load_library(const std::string& library_folder);
 
   /// @brief Initialize the 1D solver from an input file.
   ///
@@ -91,7 +99,8 @@ class OneDSolverInterface {
   /// @brief Total number of DOFs (nodes * 2: flow + area) assigned by the 1D solver during initialization.
   int system_size_ = 0;
 
-  void* library_handle_ = nullptr;
+  /// @brief The svOneDSolver interface library.
+  std::unique_ptr<svmp::SharedLibrary> library_;
 
   // Function pointers to shared-library symbols.
 

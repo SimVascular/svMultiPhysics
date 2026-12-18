@@ -104,7 +104,7 @@ ENDDATATABLE
 # - Formulation Type (int - 0 Advective, 1 Conservative), 
 # - Stabilization (int - 0 No stabilization, 1 With stabilization)
 
-SOLVEROPTIONS 0.005 20 100 2 NONE COUPLED 1.0e-5 1 1
+SOLVEROPTIONS 0.005 20 100 2 NONE COUPLED 1.0e-9 1 1
 
 COUPLING ON NEU 1
 

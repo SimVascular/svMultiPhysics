@@ -171,6 +171,45 @@ ci_build_svzerodsolver() {
   )
 }
 
+# Build only the svOneDSolver interface library, at the commit pinned in
+# release.json. svOneDSolver has no release tag with the 3D-1D interface, so the
+# pin is a commit, checked to be on the svOneDSolver master branch.
+ci_build_svonedsolver() {
+  local jobs="$1"
+  local manifest="${2:-${GITHUB_WORKSPACE:-.}/release.json}"
+  local commit
+
+  commit=$(python3 - "$manifest" <<'PY'
+import json
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as manifest:
+    dependency = json.load(manifest)["dependencies"]["svOneDSolver"]
+repository, commit = (dependency[key] for key in ("repository", "commit"))
+if (repository != "SimVascular/svOneDSolver"
+        or not isinstance(commit, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", commit)):
+    raise SystemExit("release.json must pin the official svOneDSolver repository and a full commit SHA")
+print(commit)
+PY
+  ) || return 1
+
+  git clone https://github.com/SimVascular/svOneDSolver.git || return 1
+  if ! git -C svOneDSolver merge-base --is-ancestor "$commit" origin/master; then
+    echo "svOneDSolver commit $commit is not on the master branch" >&2
+    return 1
+  fi
+  git -C svOneDSolver checkout --detach "$commit" || return 1
+  printf 'svOneDSolver source commit: %s\n' "$commit"
+  mkdir svOneDSolver/build
+  (
+    cd svOneDSolver/build
+    cmake .. -DENABLE_UNIT_TEST=OFF -DENABLE_INTERFACE_LIBRARY=ON
+    make -j"$jobs" svoned_interface
+  )
+}
+
 ci_build_solver() {
   local build_dir="$1"
   local jobs="$2"
@@ -195,7 +234,7 @@ ci_run_rank_tests() {
   shift 2
 
   echo "Running rank-$rank tests with $workers worker(s)"
-  SVMP_TEST_PROCS="$rank" conda run --no-capture-output -n svmultiphysics pytest -v -rfEP --durations=0 "$@" -n "$workers" --dist=loadfile
+  SVMP_TEST_PROCS="$rank" pytest -v -rfEP --durations=0 "$@" -n "$workers" --dist=loadfile
 }
 
 ci_run_integration_tests() {
@@ -204,10 +243,28 @@ ci_run_integration_tests() {
   local rank
   local ranks=()
 
+  # The sv0D and sv1D test cases leave the interface library folders unset, so
+  # the solver's dlopen finds the libraries through the dynamic loader search
+  # path.
+  local lib_dirs="$GITHUB_WORKSPACE/svZeroDSolver/build/src/interface:$GITHUB_WORKSPACE/svOneDSolver/build/lib"
+  if [ "$(uname)" = Darwin ]; then
+    # Setting DYLD_FALLBACK_LIBRARY_PATH replaces its default folders, so they
+    # are kept when the variable is unset.
+    export DYLD_FALLBACK_LIBRARY_PATH="$lib_dirs:${DYLD_FALLBACK_LIBRARY_PATH:-/usr/local/lib:/usr/lib}"
+  else
+    export LD_LIBRARY_PATH="$lib_dirs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+
+  # pytest runs from the activated environment, not through 'conda run':
+  # 'conda run' relaunches through the first bash on PATH, and on macOS
+  # System Integrity Protection removes DYLD_* variables when /bin/bash starts.
+  eval "$(conda shell.bash hook)"
+  conda activate svmultiphysics
+
   git lfs pull
   cd tests
   if [ "${SVMP_PARALLEL_INTEGRATION_TESTS:-false}" = true ]; then
-    conda run -n svmultiphysics pip install pytest-xdist
+    pip install pytest-xdist
     IFS=, read -r -a ranks <<< "${SVMP_TEST_PROCS-1,3,4}"
     for rank in "${ranks[@]}"; do
       if [ "$rank" = 1 ]; then
@@ -217,7 +274,7 @@ ci_run_integration_tests() {
       fi
     done
   else
-    conda run --no-capture-output -n svmultiphysics pytest -v -rfEP --durations=0
+    pytest -v -rfEP --durations=0
   fi
 }
 
@@ -291,13 +348,20 @@ ci_run_installed_svmultiphysics_tests() {
   local executable interface
 
   read -r executable interface < <(ci_installed_svmultiphysics_paths) || return 1
+  # Test fixtures of releases that set the Shared_library tag expect the
+  # svZeroDSolver interface library in the svZeroDSolver build folder. Fixtures
+  # without the tag find the library through the dynamic loader path.
   mkdir -p "$(dirname "$result_file")" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface"
   ln -sfn "$interface" "${GITHUB_WORKSPACE}/svZeroDSolver/build/src/interface/libsvzero_interface.so"
   export SVMP_SOLVER_EXECUTABLE="$executable"
+  # The installed packages and images do not ship the svOneDSolver interface
+  # library, so the 3D-1D coupling test cannot run against them. It runs in the
+  # jobs that build svOneDSolver from source.
   (
     cd "${GITHUB_WORKSPACE}/tests"
     "$conda_executable" run --no-capture-output -n svmultiphysics \
       pytest -v -rfEP --durations=0 --ignore=test_release_identity.py \
+      --deselect test_fluid.py::test_Tpipe_svOneD_2faces \
       --junitxml="$result_file"
   )
 }

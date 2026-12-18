@@ -669,11 +669,24 @@ class CoupleGenBCParameters : public ParameterLists
 /// <svZeroDSolver_interface>
 ///   <Coupling_type> implicit </Coupling_type>
 ///   <Configuration_file> svzerod_3Dcoupling.json </Configuration_file>
-///   <Shared_library> /path/to/libsvzero_interface </Shared_library>
+///   <Shared_library_folder> /path/to/svZeroDSolver/build/src/interface </Shared_library_folder>
 ///   <Finite_difference_absolute_perturbation> 1.0e-7 </Finite_difference_absolute_perturbation>
 ///   <Finite_difference_relative_perturbation> 1.0e-5 </Finite_difference_relative_perturbation>
 /// </svZeroDSolver_interface>
 /// \endcode
+///
+/// Notes
+/// -----
+///   Shared_library_folder: Folder containing the svZeroDSolver interface
+///     library. The file name (libsvzero_interface.so on Linux,
+///     libsvzero_interface.dylib on macOS) is appended automatically.
+///     A relative folder is resolved from the current working directory.
+///     If omitted, dlopen searches for the file name, in order:
+///     - on Linux: LD_LIBRARY_PATH, the executable's rpath, the folders
+///       registered with ldconfig, then the system library folders;
+///     - on macOS: DYLD_LIBRARY_PATH, the executable's rpath, the current
+///       working directory, then DYLD_FALLBACK_LIBRARY_PATH (/usr/local/lib
+///       and /usr/lib if unset).
 //
 class svZeroDSolverInterfaceParameters : public ParameterLists
 {
@@ -694,7 +707,7 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
     Parameter<double> finite_difference_absolute_perturbation;
     Parameter<double> finite_difference_relative_perturbation;
 
-    Parameter<std::string> shared_library;
+    Parameter<std::string> shared_library_folder;
 
     bool value_set = false;
 };
@@ -707,7 +720,7 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 /// XML element: \code {.xml}
 /// <svOneDSolver_interface>
 ///   <Coupling_type> Implicit </Coupling_type>
-///   <Shared_library> /path/to/libsvoned_interface </Shared_library>
+///   <Shared_library_folder> /path/to/svOneDSolver/build/lib </Shared_library_folder>
 /// </svOneDSolver_interface>
 /// \endcode
 ///
@@ -716,9 +729,16 @@ class svZeroDSolverInterfaceParameters : public ParameterLists
 ///   Coupling_type: "Explicit" | "Implicit" | "Semi-implicit"
 ///     Controls how the 3D Newton iteration couples to the 1D solver
 ///     (same semantics as the 0D coupling_type).
-///   Shared_library: Path to the 1D interface shared library.  The
-///     extension (.so or .dylib) may be omitted; it will be appended
-///     automatically based on the platform.
+///   Shared_library_folder: Folder containing the svOneDSolver interface
+///     library. The file name (libsvoned_interface.so on Linux,
+///     libsvoned_interface.dylib on macOS) is appended automatically.
+///     A relative folder is resolved from the current working directory.
+///     If omitted, dlopen searches for the file name, in order:
+///     - on Linux: LD_LIBRARY_PATH, the executable's rpath, the folders
+///       registered with ldconfig, then the system library folders;
+///     - on macOS: DYLD_LIBRARY_PATH, the executable's rpath, the current
+///       working directory, then DYLD_FALLBACK_LIBRARY_PATH (/usr/local/lib
+///       and /usr/lib if unset).
 ///
 ///   Each coupled face specifies its own input file via
 ///   <Coupling_interface> <svOneDSolver_input_file> ... </svOneDSolver_input_file>
@@ -735,7 +755,7 @@ class svOneDSolverInterfaceParameters : public ParameterLists
     void set_values(tinyxml2::XMLElement* xml_elem);
 
     Parameter<std::string> coupling_type;
-    Parameter<std::string> shared_library;
+    Parameter<std::string> shared_library_folder;
 
     bool value_set = false;
 };
