@@ -42,7 +42,7 @@ jobs:
       dependency_image: ${{ steps.image.outputs.reference }}
     steps:
       - name: Check out workflow ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -91,10 +91,10 @@ jobs:
           printf 'Selected solver source: %s; intended release tag: %s\n' "${source_commit}" "${version_tag}"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -136,7 +136,7 @@ jobs:
       SVMP_TEST_PROCS: '1,3,4'
     steps:
       - name: Check out selected solver source and test fixtures
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select_source.outputs.commit }}
           lfs: true
@@ -243,7 +243,7 @@ jobs:
           fi
 
       - name: Upload package and checksum
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ubuntu26-${{ matrix.configuration }}-${{ needs.select_source.outputs.commit }}
           path: |
@@ -284,13 +284,13 @@ jobs:
         run: mpirun -np 4 /bin/true
 
       - name: Check out integration-test fixtures
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select_source.outputs.commit }}
           lfs: true
 
       - name: Download svMultiPhysics package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ubuntu26-${{ matrix.configuration }}-${{ needs.select_source.outputs.commit }}
           path: packages
@@ -386,7 +386,7 @@ jobs:
 
       - name: Upload integration-test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ubuntu26-${{ matrix.configuration }}-test-results-${{ needs.select_source.outputs.commit }}
           path: test-results/*.xml
@@ -401,7 +401,7 @@ jobs:
       contents: write
     steps:
       - name: Check out validated source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select_source.outputs.commit }}
           fetch-depth: 0
@@ -447,18 +447,18 @@ jobs:
       DEPENDENCY_IMAGE: ${{ needs.select_source.outputs.dependency_image }}
     steps:
       - name: Check out selected release manifest
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select_source.outputs.commit }}
 
       - name: Download default package and checksum
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ubuntu26-default-${{ needs.select_source.outputs.commit }}
           path: packages
 
       - name: Download Trilinos package and checksum
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ubuntu26-trilinos-${{ needs.select_source.outputs.commit }}
           path: packages
