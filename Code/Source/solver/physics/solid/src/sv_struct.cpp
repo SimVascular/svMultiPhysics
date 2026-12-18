@@ -432,7 +432,10 @@ void struct_2d(ComMod &com_mod, CepMod &cep_mod, const int eNoN,
     vx = vx * F0;
     Nxm = F0.transpose() * Nxm;
     // Fibers are pulled back and normalized in the unloaded configuration.
-    pulled_back_fibers = (F0.inverse() * fibers).colwise().normalized();
+    pulled_back_fibers = F0.inverse() * fibers;
+    for (int k = 0; k < pulled_back_fibers.cols(); k++) {
+      pulled_back_fibers.col(k).normalize(); // Returns 0 for 0 vectors.
+    }
   }
   const mat_models::FiberRef<2> fibers0 =
       prestrained ? mat_models::FiberRef<2>(pulled_back_fibers) : fibers;
@@ -627,7 +630,10 @@ void struct_3d(ComMod &com_mod, CepMod &cep_mod, const int eNoN,
     vx = vx * F0;
     Nxm = F0.transpose() * Nxm;
     // Fibers are pulled back and normalized in the unloaded configuration.
-    pulled_back_fibers = (F0.inverse() * fibers).colwise().normalized();
+    pulled_back_fibers = F0.inverse() * fibers;
+    for (int k = 0; k < pulled_back_fibers.cols(); k++) {
+      pulled_back_fibers.col(k).normalize(); // Returns 0 for 0 vectors.
+    }
   }
   const mat_models::FiberRef<3> fibers0 =
       prestrained ? mat_models::FiberRef<3>(pulled_back_fibers) : fibers;
@@ -829,6 +835,9 @@ Array3<double> prestrain_tangent_correction(const ComMod& com_mod, const CepMod&
 
   for (int k = 0; k < nfd; k++) {
     const Direction fk = fibers.col(k);
+    if (fk.squaredNorm() == 0.0) {   // Skip 0 vectors
+      continue;
+    }
 
     // Grad_0 N_b . f0 = Grad N_b . F0 f0, the gradient on the mesh along the fiber
     const mat_fun::NodalVector fk_Nx = Nx0.transpose() * fk;
