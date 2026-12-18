@@ -33,7 +33,7 @@ jobs:
       commit: ${{ steps.resolve.outputs.commit }}
     steps:
       - name: Check out tested source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_commit }}
 
@@ -71,7 +71,7 @@ jobs:
       SVMP_TEST_PROCS: '1,3,4'
     steps:
       - name: Check out tested source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_commit }}
           lfs: true

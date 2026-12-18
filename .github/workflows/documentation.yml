@@ -7,13 +7,13 @@ jobs:
   documentation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build doxygen documentation
         run: |
           sudo apt install -y doxygen graphviz
           doxygen Documentation/Doxyfile
       - name: Save documentation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: documentation
           path: Documentation/build/html
