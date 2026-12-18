@@ -207,6 +207,11 @@ class FSILS_lhsType
 
     std::vector<FSILS_cSType> cS;
 
+    /// For each node shared by three or more processes, the cS index and
+    /// position of each copy; fsils_commuv() sets every copy to the correctly
+    /// rounded sum of the copies           (USE)
+    std::vector<std::vector<std::pair<int,int>>> exactSumPtr;
+
     std::vector<FSILS_faceType> face;
 };
 

@@ -448,4 +448,14 @@ if(ENABLE_UNIT_TEST)
   # gtest_discover_tests(runUnitTest)
   add_test(NAME all_unit_tests COMMAND run_all_unit_tests)
 
+  # The FSILS communication test needs three processes. As in tests/conftest.py,
+  # Open MPI may place more processes than there are cores.
+  execute_process(COMMAND ${MPIEXEC_EXECUTABLE} --version OUTPUT_VARIABLE mpiexec_version ERROR_QUIET)
+  if(mpiexec_version MATCHES "Open MPI|OpenRTE")
+    set(mpiexec_oversubscribe --oversubscribe)
+  endif()
+  add_test(NAME fsils_commu_3_procs
+    COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 3 ${mpiexec_oversubscribe} ${MPIEXEC_PREFLAGS}
+            $<TARGET_FILE:run_all_unit_tests> --gtest_filter=FsilsCommu.* ${MPIEXEC_POSTFLAGS})
+
 endif()
