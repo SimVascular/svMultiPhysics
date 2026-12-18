@@ -37,7 +37,8 @@ enum class BcType
 enum class BcopType
 {
   BCOP_TYPE_ADD = 0,
-  BCOP_TYPE_PRE = 1
+  BCOP_TYPE_PRE = 1,
+  BCOP_TYPE_PRE_SYM = 2
 };
 
 enum LinearSolverType
@@ -133,9 +134,9 @@ class FSILS_faceType
     // whose two vectors are stored below. W is the diagonal scaling of the
     // linear system.
 
-    /// Neumann: integral over the face of N_a * n, for each face node a
-    /// (N_a: shape function, n: normal). Size dof x nNo, nodes ordered as in
-    /// glob.  (IN)
+    /// Neumann: integral over the face of N_a * g * n, for each face node a
+    /// (N_a: shape function, g: spatial profile of the pressure, n: normal).
+    /// Size dof x nNo, nodes ordered as in glob.  (IN)
     Array<double> unit_pressure_load;
 
     /// Neumann: W * unit_pressure_load  (TMP)

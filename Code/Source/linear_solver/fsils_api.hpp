@@ -61,9 +61,10 @@ void fsils_bc_free(FSILS_lhsType& lhs, int faIn);
 /// @param[in,out] lhs The left-hand side of the linear system. Only
 ///   lhs.face[faIn] is modified.
 /// @param[in] faIn The index of the face in lhs.face.
-/// @param[in] unit_pressure_load The integral over the face of N_a * n, for
-///   each face node a (N_a: shape function, n: normal). Its size and node
-///   order are those of the values that the face was created with.
+/// @param[in] unit_pressure_load The integral over the face of N_a * g * n,
+///   for each face node a (N_a: shape function, g: spatial profile of the
+///   pressure, n: normal). Its size and node order are those of the values
+///   that the face was created with.
 /// @param[in] flowrate_derivative The derivative of the flow rate through the
 ///   face with respect to the velocity of each face node, with the same size
 ///   and node order.
