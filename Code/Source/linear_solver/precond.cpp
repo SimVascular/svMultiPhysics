@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-// In this routine, the appropriate LS algorithm is called and
-// the solution is returned.
-
 #include "precond.h"
 
 #include "fsils_api.hpp"
@@ -133,15 +130,7 @@ void scale_zero_diagonal_pressure(const fsi_linear_solver::FSILS_lhsType& lhs, c
   }
 }
 
-//--------------
-// precond_diag 
-//--------------
-// Jacobi symmetic preconditioner, to precondition both LHS and RHS.
-//
-// Modifies: Val, R, W
-//
-// Reproduces Fortran 'PRECONDDIAG'.
-//
+// Reproduces the Fortran PRECONDDIAG subroutine.
 void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr, 
     const Vector<int>& diagPtr, const int dof, Array<double>& Val, Array<double>& R, Array<double>& W)
 {
@@ -273,6 +262,12 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
   // Now post-multipling K by W: K = K*W
   pos_mul(rowPtr, colPtr, lhs.nNo, lhs.nnz, dof, Val, W);
 
+  scale_coupled_faces(lhs, dof, W, W);
+}
+
+void scale_coupled_faces(fsi_linear_solver::FSILS_lhsType& lhs, const int dof,
+    const Array<double>& row_scaling, const Array<double>& column_scaling)
+{
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
     auto& face = lhs.face[faIn];
 
@@ -280,27 +275,21 @@ void precond_diag(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPt
       for (int a = 0; a < face.nNo; a++) {
         int Ac = face.glob(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * W(i,Ac);
+          face.scaled_unit_pressure_load(i,a) = face.unit_pressure_load(i,a) * row_scaling(i,Ac);
         }
       }
 
       for (int a = 0; a < face.flowrate_derivative.ncols(); a++) {
         int Ac = face.flowrate_derivative_node_indices(a);
         for (int i = 0; i < std::min(face.dof,dof); i++) {
-          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * W(i,Ac);
+          face.scaled_flowrate_derivative(i,a) = face.flowrate_derivative(i,a) * column_scaling(i,Ac);
         }
       }
     }
   }
 }
 
-//-------------
-// precond_rcs
-//-------------
-// Row and column preconditioner, to precondition both LHS and RHS.
-//
-// Reproduces Fortran 'PRECONDRCS'.
-//
+// Reproduces the Fortran PRECONDRCS subroutine.
 void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr, const Vector<int>& colPtr,
     const Vector<int>& diagPtr, const int dof, Array<double>& Val, Array<double>& R, Array<double>& W1, Array<double>& W2)
 {
@@ -319,8 +308,10 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   Array<double> Wr(dof,nNo), Wc(dof,nNo);
   Wr = 1.0;
 
+  bool has_coupled_face = false;
   for (int faIn = 0; faIn < lhs.nFaces; faIn++) {
     auto& face = lhs.face[faIn];
+    has_coupled_face = has_coupled_face || face.coupledFlag;
     if (!face.incFlag) {
       continue;
     }
@@ -345,6 +336,10 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
   Wr = Wr - 0.5;
   Wr = Wr / abs(Wr);
   Wr = (Wr + abs(Wr)) * 0.5;
+  Array<double> free_mask;
+  if (has_coupled_face) {
+    free_mask = Wr;
+  }
 
   // Kill the row and column corresponding to Dirichlet BC
   //
@@ -535,8 +530,17 @@ void precond_rcs(fsi_linear_solver::FSILS_lhsType& lhs, const Array<int>& rowPtr
     }
   } // while
 
-  // Multipling R with Wr: R = Wr*R
+  // Apply the accumulated row weights to the constrained right-hand side.
   R = W1 * R;
+
+  if (has_coupled_face) {
+    // Reuse the work arrays to mask Dirichlet components without changing W1 or W2.
+    for (int i = 0; i < Wr.size(); ++i) {
+      Wr(i) = free_mask(i) * W1(i);
+      Wc(i) = free_mask(i) * W2(i);
+    }
+    scale_coupled_faces(lhs, dof, Wr, Wc);
+  }
 }
 
 //---------

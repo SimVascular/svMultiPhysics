@@ -3,6 +3,7 @@
 
 #include "lhs.h"
 #include "CmMod.h"
+#include "Core/Exception.h"
 #include "bicgs.h"
 #include "cgrad.h"
 #include "gmres.h"
@@ -11,15 +12,7 @@
 
 namespace fsi_linear_solver {
 
-/// @brief In this routine, the appropriate LS algorithm is called and
-/// the solution is returned.
-/// Modifies: Val, Ri
-///
-/// Ri(dof,lhs.nNo): Residual
-/// Val(dof*dof,lhs.nnz): LHS
-///
-/// Reproduces 'SUBROUTINE FSILS_SOLVE (lhs, ls, dof, Ri, Val, prec, incL, res)'.
-//
+// Reproduces the Fortran FSILS_SOLVE subroutine.
 void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<double>& Ri, Array<double>& Val, 
     const consts::PreconditionerType prec, const Vector<int>& incL, const Vector<double>& res)
 {
@@ -78,6 +71,11 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
       }
       bool flag = (face.bGrp == BcType::BC_TYPE_Neu);
       if (flag && res(faIn) != 0.0) {
+        svmp::throw_if<svmp::CoreException>(
+            ls.LS_type == LinearSolverType::LS_TYPE_CG,
+            "CG does not support coupled Neumann faces because their operator "
+            "can be nonsymmetric. Use GMRES or BICG.",
+            svmp::StatusCode::UnsupportedOperation);
         face.res = res(faIn);
         face.coupledFlag = true;
       }
@@ -108,9 +106,10 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
   // Solve for 'R'.
   //
   switch (ls.LS_type) {
-    case LinearSolverType::LS_TYPE_NS:
-      ns_solver::ns_solver(lhs, ls, dof, Val, R);
-    break;
+    case LinearSolverType::LS_TYPE_NS: {
+      const bool symmetric_scaling = prec != PreconditionerType::PREC_RCS;
+      ns_solver::ns_solver(lhs, ls, dof, Val, R, symmetric_scaling);
+    } break;
 
     case LinearSolverType::LS_TYPE_GMRES:
       if (dof == 1) {
