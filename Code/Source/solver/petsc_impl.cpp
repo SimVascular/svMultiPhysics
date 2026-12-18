@@ -5,7 +5,6 @@
 // This file contains PetscImpl and PETSc-dependent functions. 
 
 #include "petsc_impl.h"
-#include <filesystem>
 #include <locale.h>
 #include <set>
 #include <stdexcept>
@@ -44,8 +43,9 @@ void petsc_initialize(const PetscInt nNo, const PetscInt mynNo, const PetscInt n
 {   
     // char* in_file = rm_blank(inp);
     char* in_file = inp;
-    std::error_code error;
-    if (std::filesystem::exists(in_file, error)) {
+    // read_ls() has checked that the file exists. PETSc reads it on rank 0 and
+    // broadcasts it, so every rank must take the same branch here.
+    if (in_file[0] != '\0') {
         PetscInitialize(NULL, NULL, in_file, NULL);
         PetscPrintf(MPI_COMM_WORLD, " <PETSC_INITIALIZE>: "
                 "use linear solver config. from file %s.\n", in_file);
