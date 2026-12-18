@@ -142,11 +142,21 @@ Do not change the wall BC to `Type = Robin` for a CMM run. CMM wall preload
 still requires `Type = CMM`; Robin settings must be placed in the
 `Tissue_support` subsection on that same boundary condition.
 
+### Damping regressions
 
-### Damping hysteresis regression
+Both tests generate temporary inputs from case 3f at stiffness 1e5. They use
+the wall triangles in the 2a inflation reference to compute wall normals.
+The short test checks that damping 20 reduces the initial mean absolute
+wall-normal speed compared with damping 0.
 
-Run `pytest -q tests/test_cmm.py -k damping_increases_hysteresis` from the
-repository root with the solver built and the Python VTK bindings installed.
-Cases 3g, 3h, and 3i run 200 steps each at stiffness 1e5 and damping 0, 5,
-and 20. The test checks that the normalized area of the mean wall pressure
-versus mean wall-normal displacement loop increases with damping.
+The full test runs one second (200 steps) at damping 0, 5, and 20. It checks
+that the normalized area of the mean wall pressure versus mean wall-normal
+displacement loop increases with damping. Fast CI skips this full-cycle test.
+Both damping tests run only when the selected MPI ranks include 1.
+
+From the repository root, run the short Robin suite or the full-cycle test with
+
+```sh
+SVMP_OPTIMIZED_CI=true pytest -q tests/test_cmm.py -k robin
+SVMP_TEST_PROCS=1 SVMP_OPTIMIZED_CI=false pytest -q tests/test_cmm.py -k damping_increases_hysteresis
+```

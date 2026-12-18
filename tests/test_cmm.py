@@ -1,16 +1,21 @@
 import os
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import meshio
 import numpy as np
+import pytest
 
-from .conftest import cpp_exec, run_by_name, run_with_reference
+from .conftest import PROCS, cpp_exec, run_by_name, run_with_reference
 
 # Common folder for all tests in this file
 base_folder = "cmm"
 cases_dir = Path(__file__).resolve().parent / "cases"
 pipe_dir = cases_dir / base_folder / "pipe_3d"
+
+# CI invokes pytest separately for each MPI rank count.
+single_rank = pytest.mark.skipif(1 not in PROCS, reason="Single-rank CMM regression")
 
 # Fields to test
 fields = ["Stress", "Displacement", "Pressure", "Velocity", "Traction", "WSS"]
@@ -49,6 +54,7 @@ def test_pipe_3d_cmm_robin_zero_spatial(n_proc):
     )
 
 
+@single_rank
 def test_pipe_3d_robin_type_rejected_for_cmm():
     result = subprocess.run(
         ["mpirun", "-np", "1", cpp_exec, "solver.xml"],
@@ -62,6 +68,7 @@ def test_pipe_3d_robin_type_rejected_for_cmm():
     assert "Robin support for deformable CMM walls" in output
 
 
+@single_rank
 def test_pipe_3d_cmm_robin_nonzero_uniform_reduces_displacement():
     def mean_displacement(case):
         result = run_by_name(str(pipe_dir / case), "solver.xml", t_max=5)
@@ -73,44 +80,52 @@ def test_pipe_3d_cmm_robin_nonzero_uniform_reduces_displacement():
     assert supported <= 0.95 * baseline
 
 
-def _read_wall_node_ids_and_normals(wall_surface_path):
-    """
-    Read wall GlobalNodeIDs and consistent point normals from the undeformed
-    wall surface.
-    """
-    import vtk
-    from vtk.util.numpy_support import vtk_to_numpy
+def _run_damping_case(tmp_path, damping, steps, save_every):
+    template = pipe_dir / "3f-inflate-cmm-robin-uniform-nonzero"
+    tree = ET.parse(template / "solver.xml")
+    for element in tree.iter():
+        if element.tag.endswith("_file_path"):
+            element.text = str((template / element.text.strip()).resolve())
 
-    reader = vtk.vtkXMLPolyDataReader()
-    reader.SetFileName(str(wall_surface_path))
-    reader.Update()
+    general = tree.find("GeneralSimulationParameters")
+    general.find("Number_of_time_steps").text = str(steps)
+    general.find("Increment_in_saving_VTK_files").text = str(save_every)
+    general.find("Increment_in_saving_restart_files").text = str(steps)
+    tree.find(".//Tissue_support/Damping").text = str(damping)
 
-    normal_generator = vtk.vtkPolyDataNormals()
-    normal_generator.SetInputData(reader.GetOutput())
-    normal_generator.ComputePointNormalsOn()
-    normal_generator.ComputeCellNormalsOff()
-    normal_generator.SplittingOff()
-    normal_generator.ConsistencyOn()
-    normal_generator.AutoOrientNormalsOn()
-    normal_generator.Update()
+    case = tmp_path / f"damping-{damping}"
+    case.mkdir()
+    tree.write(case / "solver.xml")
+    return case, run_by_name(str(case), "solver.xml", t_max=steps)
 
-    surface = normal_generator.GetOutput()
-    node_id_array = surface.GetPointData().GetArray("GlobalNodeID")
-    normal_array = surface.GetPointData().GetNormals()
 
-    if node_id_array is None:
-        raise ValueError(f"GlobalNodeID array not found in wall surface: {wall_surface_path}")
-    if normal_array is None:
-        raise ValueError(f"Point normals not found in wall surface: {wall_surface_path}")
+def _wall_nodes_and_normals(result):
+    # The inflation reference contains the undeformed wall triangulation.
+    wall = meshio.read(pipe_dir / "2a-inflate/result_003.vtu")
+    indices = {tuple(point): i for i, point in enumerate(result.points)}
+    node_ids = np.array([indices[tuple(point)] for point in wall.points])
 
-    node_ids = vtk_to_numpy(node_id_array).astype(int) - 1
-    normals = vtk_to_numpy(normal_array).astype(float)
-    normal_magnitudes = np.linalg.norm(normals, axis=1)
-    if np.any(normal_magnitudes <= 0.0):
-        raise AssertionError("Wall surface contains zero-length normals")
-
-    normals /= normal_magnitudes[:, np.newaxis]
+    triangles = wall.cells_dict["triangle"]
+    a, b, c = wall.points[triangles].transpose(1, 0, 2)
+    face_normals = np.cross(b - a, c - a)
+    face_normals /= np.linalg.norm(face_normals, axis=1, keepdims=True)
+    normals = np.zeros_like(wall.points, dtype=float)
+    for corner in triangles.T:
+        np.add.at(normals, corner, face_normals)
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
     return node_ids, normals
+
+
+@single_rank
+def test_pipe_3d_cmm_robin_damping_reduces_initial_wall_speed(tmp_path):
+    speeds = {}
+    for damping in (0, 20):
+        _, result = _run_damping_case(tmp_path, damping, steps=1, save_every=1)
+        ids, normals = _wall_nodes_and_normals(result)
+        normal_velocity = np.einsum("ij,ij->i", result.point_data["Velocity"][ids], normals)
+        speeds[damping] = np.abs(normal_velocity).mean()
+
+    assert speeds[20] < speeds[0], speeds
 
 
 def _normalized_loop_area(case, wall_node_ids, wall_normals):
@@ -137,14 +152,14 @@ def _normalized_loop_area(case, wall_node_ids, wall_normals):
     return area / (pressure_range * displacement_range)
 
 
-def test_pipe_3d_cmm_robin_damping_increases_hysteresis():
-    wall = cases_dir / "fluid/pipe_RCR_3d/mesh/mesh-surfaces/lumen_wall.vtp"
-    wall_node_ids, wall_normals = _read_wall_node_ids_and_normals(wall)
+@single_rank
+@pytest.mark.skipif(os.environ.get("SVMP_OPTIMIZED_CI") == "true", reason="Full-cycle CMM validation")
+def test_pipe_3d_cmm_robin_damping_increases_hysteresis(tmp_path):
     areas = {}
-    for prefix, damping in [("3g", 0), ("3h", 5), ("3i", 20)]:
-        case = pipe_dir / f"{prefix}-inflate-cmm-robin-uniform-damping{damping}"
-        run_by_name(str(case), "solver.xml", t_max=200)
-        areas[damping] = _normalized_loop_area(case, wall_node_ids, wall_normals)
+    for damping in (0, 5, 20):
+        case, result = _run_damping_case(tmp_path, damping, steps=200, save_every=10)
+        ids, normals = _wall_nodes_and_normals(result)
+        areas[damping] = _normalized_loop_area(case, ids, normals)
 
     assert areas[0] < areas[5] < areas[20], areas
 
