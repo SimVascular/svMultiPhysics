@@ -158,6 +158,10 @@ def test_iliac_artery_trilinos_gmres_ilut(n_proc):
     run_with_reference(base_folder, test_folder, fields, n_proc)
 
 def test_quadratic_tet10(n_proc):
+    """Vessel with TET10 elements whose mid-edge nodes lie on the curved wall.
+    The no-slip condition on the wall is applied weakly, so the shape functions
+    of the parent elements and the outward normal are evaluated at the Gauss
+    points of the curved wall faces."""
     test_folder = "quadratic_tet10"
     t_max = 3
     fields = ["Velocity", "Pressure", "Vorticity", "Divergence"]
