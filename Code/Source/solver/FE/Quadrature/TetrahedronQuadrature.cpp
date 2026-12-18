@@ -3,7 +3,7 @@
 
 /**
  * @file TetrahedronQuadrature.cpp
- * @brief Validated composition of supplied line quadrature into tetrahedron rules.
+ * @brief Standard and Duffy quadrature on the unit tetrahedron.
  * @ingroup FE_Quadrature
  */
 
@@ -11,6 +11,8 @@
 
 #include "FE/Common/FEException.h"
 #include "FE/Quadrature/DuffyQuadrature.h"
+#include "FE/Quadrature/GaussQuadrature.h"
+#include "FE/Quadrature/SymmetricTetrahedronQuadrature.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -30,14 +32,25 @@ QuadratureRule make_tetrahedron_centroid_rule()
     return QuadratureRule(svmp::CellFamily::Tetra, 1, {{0.25, 0.25, 0.25}}, {1.0 / 6.0});
 }
 
-QuadratureRule make_tetrahedron_rule(
-    int requested_exactness, const QuadratureRule& u_rule,
-    const QuadratureRule& v_rule, const QuadratureRule& w_rule)
+QuadratureRule make_tetrahedron_rule(int requested_exactness)
 {
-    svmp::check<InvalidArgumentException>(
-        requested_exactness >= 0 && requested_exactness <= max_tetrahedron_exactness(),
-        "Tetrahedron Duffy generator: requested_exactness must be in [0, " +
-            std::to_string(max_tetrahedron_exactness()) + ']');
+    svmp::throw_if<InvalidArgumentException>(
+        requested_exactness < 0 || requested_exactness > max_tetrahedron_exactness(),
+        "Tetrahedron generator: requested_exactness must be in [0, 253]");
+    if (requested_exactness <= max_symmetric_tetrahedron_exactness()) {
+        return make_symmetric_tetrahedron_rule(requested_exactness);
+    }
+
+    // The Jacobian requires degrees p+2, p+1 and p. One of the outer rules also covers v.
+    const auto u = make_gauss_legendre_rule(requested_exactness + 2);
+    const auto w = make_gauss_legendre_rule(requested_exactness);
+    const auto& v = w.polynomial_exactness() > requested_exactness ? w : u;
+    return make_tetrahedron_rule(u, v, w);
+}
+
+QuadratureRule make_tetrahedron_rule(
+    const QuadratureRule& u_rule, const QuadratureRule& v_rule, const QuadratureRule& w_rule)
+{
     const std::size_t n_u = u_rule.num_points();
     const std::size_t n_v = v_rule.num_points();
     const std::size_t n_w = w_rule.num_points();
@@ -48,11 +61,11 @@ QuadratureRule make_tetrahedron_rule(
         n_u <= kMaximumProductPoints / n_v / n_w,
         "Tetrahedron Duffy generator: product exceeds " +
             std::to_string(kMaximumProductPoints) + " samples");
-    detail::validate_line_rule(u_rule, requested_exactness + 2, kMaximumProductPoints,
+    detail::validate_line_rule(u_rule, /*required_exactness=*/2, kMaximumProductPoints,
         "Tetrahedron Duffy generator: u_rule");
-    detail::validate_line_rule(v_rule, requested_exactness + 1, kMaximumProductPoints,
+    detail::validate_line_rule(v_rule, /*required_exactness=*/1, kMaximumProductPoints,
         "Tetrahedron Duffy generator: v_rule");
-    detail::validate_line_rule(w_rule, requested_exactness, kMaximumProductPoints,
+    detail::validate_line_rule(w_rule, /*required_exactness=*/0, kMaximumProductPoints,
         "Tetrahedron Duffy generator: w_rule");
 
     // Checked interval nodes and the Duffy map establish containment up to rounding.
@@ -92,11 +105,6 @@ QuadratureRule make_tetrahedron_rule(
         w_rule.polynomial_exactness()});
     return QuadratureRule(
         svmp::CellFamily::Tetra, polynomial_exactness, std::move(points), std::move(weights));
-}
-
-QuadratureRule make_tetrahedron_rule(int requested_exactness, const QuadratureRule& line_rule)
-{
-    return make_tetrahedron_rule(requested_exactness, line_rule, line_rule, line_rule);
 }
 
 } // namespace svmp::FE::quadrature

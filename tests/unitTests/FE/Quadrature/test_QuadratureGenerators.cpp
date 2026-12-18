@@ -530,8 +530,8 @@ namespace {
 static_assert(max_triangle_exactness() == 254);
 static_assert(noexcept(max_triangle_exactness()));
 static_assert(std::is_same_v<decltype(&make_triangle_centroid_rule), QuadratureRule (*)()>);
-static_assert(std::is_same_v<decltype(make_triangle_rule(0, std::declval<const QuadratureRule&>())), QuadratureRule>);
-static_assert(std::is_same_v<decltype(make_triangle_rule(0,
+static_assert(std::is_same_v<decltype(make_triangle_rule(0)), QuadratureRule>);
+static_assert(std::is_same_v<decltype(make_triangle_rule(
     std::declval<const QuadratureRule&>(), std::declval<const QuadratureRule&>())), QuadratureRule>);
 
 // Exhaustive qualification observed relative errors below 6e-14. This retains
@@ -597,8 +597,7 @@ void expect_every_triangle_rule(LineEndpointPolicy endpoint_policy)
         SCOPED_TRACE(::testing::Message() << "request=" << p << ", Lobatto=" << lobatto);
         const auto factor = lobatto ? make_gauss_lobatto_rule(p + 1)
                                     : make_gauss_legendre_rule(p + 1);
-        const auto rule = make_triangle_rule(p, factor);
-        expect_same_ordered_rule(rule, make_triangle_rule(p, factor, factor));
+        const auto rule = make_triangle_rule(factor, factor);
         const std::size_t n = static_cast<std::size_t>((p + 1) / 2 + (lobatto ? 2 : 1));
         const int degree = 2 * static_cast<int>(n) - (lobatto ? 4 : 2);
         ASSERT_EQ(factor.num_points(), n);
@@ -716,39 +715,59 @@ TEST(TriangleCentroidImplementation, IntegratesLinearButNotQuadraticMonomials)
     EXPECT_GT(std::abs(moments[2][0].value() - 1.0L / 12.0L), 0.02L);
 }
 
+/// @test Standard triangle rules follow the symmetric tables, including requests between table degrees.
+TEST(TriangleGeneration, UsesSymmetricRulesThroughDegree19)
+{
+    for (int p = 0; p <= max_symmetric_triangle_exactness(); ++p) {
+        SCOPED_TRACE(p);
+        expect_same_ordered_rule(make_triangle_rule(p), make_symmetric_triangle_rule(p));
+    }
+}
+
+/// @test Above the tables, only the first Duffy factor needs an extra degree for the Jacobian.
+TEST(TriangleGeneration, SelectsGaussFactorsThroughTheDegreeLimit)
+{
+    for (int p : {20, 21, 253, 254}) {
+        SCOPED_TRACE(p);
+        const auto rule = make_triangle_rule(p);
+        expect_same_ordered_rule(rule, make_triangle_rule(
+            make_gauss_legendre_rule(p + 1), make_gauss_legendre_rule(p)));
+        EXPECT_EQ(rule.polynomial_exactness(), p);
+        expect_triangle_moments(rule, p);
+    }
+}
+
 TEST(TriangleDuffyImplementation, PreservesIndependentOrderedFixtureAndInputOwnership)
 {
     const QuadratureRule factor(svmp::CellFamily::Line, 1,
         {{-0.5, 0.0, 0.0}, {0.5, 0.0, 0.0}}, {1.0, 1.0});
     const auto snapshot = factor;
-    const auto rule = make_triangle_rule(0, factor);
+    const auto rule = make_triangle_rule(factor, factor);
     const QuadratureRule expected(svmp::CellFamily::Triangle, 0,
         {{0.25, 0.1875, 0.0}, {0.25, 0.5625, 0.0}, {0.75, 0.0625, 0.0}, {0.75, 0.1875, 0.0}},
         {0.1875, 0.1875, 0.0625, 0.0625});
     expect_same_ordered_rule(rule, expected);
     expect_same_ordered_rule(factor, snapshot);
-    expect_same_ordered_rule(rule, make_triangle_rule(0, factor));
+    expect_same_ordered_rule(rule, make_triangle_rule(factor, factor));
     // The temporary factor is destroyed before inspecting the result.
-    const auto owned = make_triangle_rule(0, QuadratureRule(factor));
+    const auto owned = make_triangle_rule(QuadratureRule(factor), QuadratureRule(factor));
     expect_same_ordered_rule(owned, expected);
     const QuadratureRule reversed(svmp::CellFamily::Line, 1,
         {{0.5, 0.0, 0.0}, {-0.5, 0.0, 0.0}}, {1.0, 1.0});
-    expect_same_ordered_rule(make_triangle_rule(0, reversed),
+    expect_same_ordered_rule(make_triangle_rule(reversed, reversed),
         QuadratureRule(svmp::CellFamily::Triangle, 0,
             {expected.points().rbegin(), expected.points().rend()},
             {expected.weights().rbegin(), expected.weights().rend()}));
 }
 
-TEST(TriangleDuffyImplementation, UsesSuppliedFactorForLowRequestsAndReportsDeliveredDegree)
+/// @test A supplied midpoint or endpoint rule keeps its Duffy nodes even at exactness zero.
+TEST(TriangleDuffyImplementation, PreservesLowDegreeFactors)
 {
-    expect_same_ordered_rule(make_triangle_rule(0, make_gauss_legendre_rule(1)),
+    const auto midpoint = make_gauss_legendre_rule(1);
+    expect_same_ordered_rule(make_triangle_rule(midpoint, midpoint),
         QuadratureRule(svmp::CellFamily::Triangle, 0, {{0.5, 0.25, 0.0}}, {0.5}));
-    const auto factor = make_gauss_legendre_rule(7);
-    const auto zero = make_triangle_rule(0, factor);
-    EXPECT_EQ(zero.num_points(), 16u);
-    EXPECT_EQ(zero.polynomial_exactness(), 6);
-    expect_same_ordered_rule(zero, make_triangle_rule(1, factor));
-    expect_same_ordered_rule(make_triangle_rule(0, make_gauss_lobatto_rule(1)),
+    const auto endpoints = make_gauss_lobatto_rule(1);
+    expect_same_ordered_rule(make_triangle_rule(endpoints, endpoints),
         QuadratureRule(svmp::CellFamily::Triangle, 0,
             {{0.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}},
             {0.25, 0.25, 0.0, 0.0}));
@@ -767,26 +786,20 @@ TEST(TriangleDuffyImplementation, PreservesUnequalOrderedFactorsAndOwnsTheirProd
         {{0.25, 0.75, 0.0}, {0.25, 0.0, 0.0}, {0.25, 0.75, 0.0},
          {0.75, 0.25, 0.0}, {0.75, 0.0, 0.0}, {0.75, 0.25, 0.0}},
         {0.5625, -0.1875, 0.0, 0.1875, -0.0625, 0.0});
-    expect_same_ordered_rule(make_triangle_rule(0, u, v), expected);
+    expect_same_ordered_rule(make_triangle_rule(u, v), expected);
     expect_same_ordered_rule(u, u_snapshot);
     expect_same_ordered_rule(v, v_snapshot);
-    const auto owned = make_triangle_rule(0, QuadratureRule(u), QuadratureRule(v));
+    const auto owned = make_triangle_rule(QuadratureRule(u), QuadratureRule(v));
     expect_same_ordered_rule(owned, expected);
 }
 
-TEST(TriangleDuffyImplementation, EnforcesDirectionalExactnessAndReportsTheLimitingFactor)
+/// @test Swapping the factors changes which degree is reduced by the Duffy Jacobian.
+TEST(TriangleDuffyImplementation, ReportsTheLimitingFactor)
 {
     const auto high = make_gauss_legendre_rule(7);
     const auto low = make_gauss_legendre_rule(5);
-    const auto rule = make_triangle_rule(5, high, low);
-    EXPECT_EQ(rule.num_points(), 12u);
-    EXPECT_EQ(rule.polynomial_exactness(), 5);
-    expect_same_ordered_rule(make_triangle_rule(0, high, low), rule);
-    EXPECT_EQ(make_triangle_rule(0, low, high).polynomial_exactness(), 4);
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(5, low, high); }, "exactness");
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(6, high, low); }, "exactness");
-    const QuadratureRule zero(svmp::CellFamily::Line, 0, {{0.0, 0.0, 0.0}}, {2.0});
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(0, zero, high); }, "exactness");
+    EXPECT_EQ(make_triangle_rule(high, low).polynomial_exactness(), 5);
+    EXPECT_EQ(make_triangle_rule(low, high).polynomial_exactness(), 4);
 }
 
 TEST(TriangleDuffyImplementation, BoundsTheProductForUnequalFactorSizes)
@@ -800,10 +813,10 @@ TEST(TriangleDuffyImplementation, BoundsTheProductForUnequalFactorSizes)
             std::vector<QuadPoint>(n, QuadPoint::Zero()), std::vector<double>(n, 2.0 / n));
         const QuadratureRule expected(svmp::CellFamily::Triangle, 0,
             std::vector<QuadPoint>(n, QuadPoint{0.5, 0.25, 0.0}), std::vector<double>(n, 0.5 / n));
-        expect_same_ordered_rule(make_triangle_rule(0, single, many), expected);
-        expect_same_ordered_rule(make_triangle_rule(0, many, single), expected);
-        EXPECT_THROW((void)make_triangle_rule(0, many, two), InvalidArgumentException);
-        EXPECT_THROW((void)make_triangle_rule(0, two, many), InvalidArgumentException);
+        expect_same_ordered_rule(make_triangle_rule(single, many), expected);
+        expect_same_ordered_rule(make_triangle_rule(many, single), expected);
+        EXPECT_THROW((void)make_triangle_rule(many, two), InvalidArgumentException);
+        EXPECT_THROW((void)make_triangle_rule(two, many), InvalidArgumentException);
     }
 }
 
@@ -811,7 +824,7 @@ TEST(TriangleDuffyImplementation, PreservesSignedZeroAndDuplicateSamples)
 {
     const QuadratureRule factor(svmp::CellFamily::Line, 1,
         {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}}, {3.0, -1.0, 0.0});
-    expect_same_ordered_rule(make_triangle_rule(0, factor),
+    expect_same_ordered_rule(make_triangle_rule(factor, factor),
         QuadratureRule(svmp::CellFamily::Triangle, 0,
             std::vector<QuadPoint>(9, QuadPoint{0.5, 0.25, 0.0}),
             {1.125, -0.375, 0.0, -0.375, 0.125, 0.0, 0.0, 0.0, 0.0}));
@@ -823,7 +836,7 @@ TEST(TriangleDuffyImplementation, KeepsInteriorSamplesNextToTheCollapsedEdge)
     const double xi = std::nextafter(1.0, 0.0);
     const QuadratureRule u(svmp::CellFamily::Line, 1,
         {{xi, 0.0, 0.0}, {-xi, 0.0, 0.0}}, {1.0, 1.0});
-    const auto rule = make_triangle_rule(0, u, make_gauss_legendre_rule(1));
+    const auto rule = make_triangle_rule(u, make_gauss_legendre_rule(1));
     ASSERT_EQ(rule.num_points(), 2u);
     EXPECT_EQ(rule.point(0)[0], 1.0);
     EXPECT_EQ(rule.point(0)[1], 0x1p-55);
@@ -844,7 +857,7 @@ TEST(TriangleDuffyImplementation, PreservesSignedProductsAcrossIntermediateUnder
         SCOPED_TRACE(u_weight);
         const QuadratureRule u(svmp::CellFamily::Line, 1,
             {{xi, 0.0, 0.0}, {xi, 0.0, 0.0}, {0.0, 0.0, 0.0}}, {u_weight, -u_weight, 2.0});
-        const auto rule = make_triangle_rule(0, u, v);
+        const auto rule = make_triangle_rule(u, v);
         ASSERT_EQ(rule.num_points(), 9u);
         const std::array expected{large_product, -large_product, small_product,
                                   -large_product, large_product, -small_product};
@@ -860,7 +873,7 @@ TEST(TriangleDuffyImplementation, AcceptsFiniteProductsWithLargeSignedWeights)
     const QuadratureRule factor(svmp::CellFamily::Line, 1,
         {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}}, {3.0e154, -3.0e154, 2.0});
     // Each product is finite, but their absolute sum exceeds binary64 range.
-    const auto rule = make_triangle_rule(0, factor);
+    const auto rule = make_triangle_rule(factor, factor);
     ASSERT_EQ(rule.num_points(), 9u);
     for (double weight : rule.weights()) {
         EXPECT_TRUE(std::isfinite(weight));
@@ -872,12 +885,11 @@ TEST(TriangleDuffyImplementation, AcceptsFiniteProductsWithLargeSignedWeights)
     EXPECT_EQ(rule.weight(8), 0.5);
 }
 
-TEST(TriangleDuffyImplementation, RejectsInvalidRequestsBeforeDegreeArithmetic)
+/// @test Reject out-of-range requests before adding the degree needed by the Jacobian.
+TEST(TriangleGeneration, RejectsInvalidRequestsBeforeDegreeArithmetic)
 {
-    const auto factor = make_gauss_legendre_rule(255);
-    for (const int p : {std::numeric_limits<int>::min(), -1, 255, std::numeric_limits<int>::max()}) {
-        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(p, factor); }, "requested_exactness");
-        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(p, factor, factor); }, "requested_exactness");
+    for (int p : {std::numeric_limits<int>::min(), -1, 255, std::numeric_limits<int>::max()}) {
+        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(p); }, "requested_exactness");
     }
 }
 
@@ -885,16 +897,12 @@ TEST(TriangleDuffyImplementation, RejectsInvalidFactorContracts)
 {
     const auto qualified = make_gauss_legendre_rule(255);
     const auto reject = [&](const QuadratureRule& invalid, std::string_view condition) {
-        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(0, invalid); }, condition);
-        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(0, invalid, qualified); }, condition);
-        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(0, qualified, invalid); }, condition);
+        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(invalid, qualified); }, condition);
+        expect_invalid_argument_with_message([&] { (void)make_triangle_rule(qualified, invalid); }, condition);
     };
-    const auto insufficient = make_gauss_legendre_rule(1);
-    const auto snapshot = insufficient;
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(1, insufficient); }, "exactness");
-    expect_same_ordered_rule(insufficient, snapshot);
-    const QuadratureRule degree_zero(svmp::CellFamily::Line, 0, {{0.0, 0.0, 0.0}}, {2.0});
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(0, degree_zero); }, "exactness");
+    const QuadratureRule zero(svmp::CellFamily::Line, 0, {{0.0, 0.0, 0.0}}, {2.0});
+    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(zero, qualified); }, "exactness");
+    EXPECT_EQ(make_triangle_rule(qualified, zero).polynomial_exactness(), 0);
     reject(make_triangle_centroid_rule(), "Line");
     for (const double x : {-1.0001, 1.0001}) {
         const QuadratureRule exterior(svmp::CellFamily::Line, 1, {{x, 0.0, 0.0}}, {2.0});
@@ -910,17 +918,15 @@ TEST(TriangleDuffyImplementation, RejectsInvalidFactorContracts)
     const QuadratureRule oversized(svmp::CellFamily::Line, 255,
         std::vector<QuadPoint>(129, QuadPoint::Zero()), std::vector<double>(129, 2.0 / 129.0));
     reject(oversized, "16384");
-    const auto largest_lobatto = make_gauss_lobatto_rule(253);
-    expect_invalid_argument_with_message([&] { (void)make_triangle_rule(253, largest_lobatto); }, "exactness");
 }
 
 TEST(TriangleDuffyImplementation, ReportsNumericalFailureWithoutRepairingSamples)
 {
     const QuadratureRule false_metadata(svmp::CellFamily::Line, 1, {{0.5, 0.0, 0.0}}, {2.0});
-    EXPECT_THROW((void)make_triangle_rule(0, false_metadata), ConvergenceException);
+    EXPECT_THROW((void)make_triangle_rule(false_metadata, false_metadata), ConvergenceException);
     const QuadratureRule overflow(svmp::CellFamily::Line, 1,
         {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}}, {1.0e200, -1.0e200, 2.0});
-    EXPECT_THROW((void)make_triangle_rule(0, overflow), ConvergenceException);
+    EXPECT_THROW((void)make_triangle_rule(overflow, overflow), ConvergenceException);
 }
 
 TEST(TriangleDuffyQualification, IntegratesEveryGaussBackedRequest)
@@ -948,16 +954,13 @@ TEST(TriangleDuffyQualification, IntegratesIndependentGaussAndLobattoFactors)
                 << ", u Lobatto=" << pair.u_lobatto << ", v Lobatto=" << pair.v_lobatto);
             const auto u = pair.u_lobatto ? make_gauss_lobatto_rule(p + 1) : make_gauss_legendre_rule(p + 1);
             const auto v = pair.v_lobatto ? make_gauss_lobatto_rule(p) : make_gauss_legendre_rule(p);
-            const auto rule = make_triangle_rule(p, u, v);
+            const auto rule = make_triangle_rule(u, v);
             ASSERT_EQ(rule.polynomial_exactness(), p);
             EXPECT_EQ(rule.num_points(), u.num_points() * v.num_points());
             if (p == 5) {
                 EXPECT_EQ(rule.num_points(), pair.degree_five_points);
             }
             expect_triangle_moments(rule, p);
-            if (p == pair.maximum_degree) {
-                EXPECT_THROW((void)make_triangle_rule(p + 1, u, v), InvalidArgumentException);
-            }
         }
     }
 }
