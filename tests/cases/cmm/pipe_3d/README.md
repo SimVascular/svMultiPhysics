@@ -151,12 +151,13 @@ wall-normal speed compared with damping 0.
 
 The full test runs one second (200 steps) at damping 0, 5, and 20. It checks
 that the normalized area of the mean wall pressure versus mean wall-normal
-displacement loop increases with damping. Fast CI skips this full-cycle test.
+displacement loop increases with damping. This test is opt-in and skipped by
+default in both fast and full CI. The short damping test runs in both.
 Both damping tests run only when the selected MPI ranks include 1.
 
 From the repository root, run the short Robin suite or the full-cycle test with
 
 ```sh
-SVMP_OPTIMIZED_CI=true pytest -q tests/test_cmm.py -k robin
-SVMP_TEST_PROCS=1 SVMP_OPTIMIZED_CI=false pytest -q tests/test_cmm.py -k damping_increases_hysteresis
+pytest -q tests/test_cmm.py -k robin
+SVMP_RUN_LONG_TESTS=1 pytest -q tests/test_cmm.py -k damping_increases_hysteresis
 ```

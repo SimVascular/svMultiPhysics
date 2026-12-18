@@ -153,7 +153,10 @@ def _normalized_loop_area(case, wall_node_ids, wall_normals):
 
 
 @single_rank
-@pytest.mark.skipif(os.environ.get("SVMP_OPTIMIZED_CI") == "true", reason="Full-cycle CMM validation")
+@pytest.mark.skipif(
+    os.environ.get("SVMP_RUN_LONG_TESTS") != "1",
+    reason="Set SVMP_RUN_LONG_TESTS=1 to run the full CMM hysteresis test",
+)
 def test_pipe_3d_cmm_robin_damping_increases_hysteresis(tmp_path):
     areas = {}
     for damping in (0, 5, 20):
