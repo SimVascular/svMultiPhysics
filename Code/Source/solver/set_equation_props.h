@@ -40,7 +40,7 @@ SetEquationPropertiesMapType set_equation_props = {
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {1, 1, 0, 0};
-  outPuts[0] = OutputNameType::out_voltage;
+  outPuts[0] = OutputNameType::voltage;
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
@@ -129,18 +129,18 @@ SetEquationPropertiesMapType set_equation_props = {
 
     nDOP = {12, 4, 3, 0};
     outPuts = {
-       OutputNameType::out_velocity,
-       OutputNameType::out_pressure,
-       OutputNameType::out_WSS,
-       OutputNameType::out_displacement,
-       OutputNameType::out_energyFlux,
-       OutputNameType::out_traction,
-       OutputNameType::out_vorticity,
-       OutputNameType::out_vortex,
-       OutputNameType::out_strainInv,
-       OutputNameType::out_viscosity,
-       OutputNameType::out_divergence,
-       OutputNameType::out_acceleration
+       OutputNameType::velocity,
+       OutputNameType::pressure,
+       OutputNameType::WSS,
+       OutputNameType::displacement,
+       OutputNameType::energyFlux,
+       OutputNameType::traction,
+       OutputNameType::vorticity,
+       OutputNameType::vortex,
+       OutputNameType::strainInv,
+       OutputNameType::viscosity,
+       OutputNameType::divergence,
+       OutputNameType::acceleration
      };
 
   } else {
@@ -158,10 +158,10 @@ SetEquationPropertiesMapType set_equation_props = {
 
     if (compute_prestress) {
       nDOP = {2, 2, 0, 0};
-      outPuts = { OutputNameType::out_displacement, OutputNameType::out_stress };
+      outPuts = { OutputNameType::displacement, OutputNameType::stress };
     } else { 
       nDOP = {1, 1, 0, 0};
-      outPuts[0] = OutputNameType::out_displacement;
+      outPuts[0] = OutputNameType::displacement;
     }
   }
 
@@ -205,17 +205,17 @@ SetEquationPropertiesMapType set_equation_props = {
   nDOP = {11, 2, 3, 0};
 
   outPuts = { 
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_WSS,
-    OutputNameType::out_traction,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_vortex,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_energyFlux,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_divergence,
-    OutputNameType::out_acceleration
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::WSS,
+    OutputNameType::traction,
+    OutputNameType::vorticity,
+    OutputNameType::vortex,
+    OutputNameType::strainInv,
+    OutputNameType::energyFlux,
+    OutputNameType::viscosity,
+    OutputNameType::divergence,
+    OutputNameType::acceleration
   };
 
   // Set solver parameters.
@@ -240,9 +240,9 @@ SetEquationPropertiesMapType set_equation_props = {
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {3,1,1,0};
-  outPuts = {OutputNameType::out_temperature,
-             OutputNameType::out_heatFlux,
-             OutputNameType::out_velocity};
+  outPuts = {OutputNameType::temperature,
+             OutputNameType::heatFlux,
+             OutputNameType::velocity};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_GMRES, lEq);
@@ -267,7 +267,7 @@ SetEquationPropertiesMapType set_equation_props = {
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {2,1,1,0};
-  outPuts = {OutputNameType::out_temperature, OutputNameType::out_heatFlux};
+  outPuts = {OutputNameType::temperature, OutputNameType::heatFlux};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
@@ -297,7 +297,7 @@ SetEquationPropertiesMapType set_equation_props = {
     }
 
     nDOP = {2,1,1,0};
-    outPuts = {OutputNameType::out_darcyPressure, OutputNameType::out_darcyFlux};
+    outPuts = {OutputNameType::darcyPressure, OutputNameType::darcyFlux};
 
     // Set solver parameters.
     read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
@@ -370,30 +370,30 @@ SetEquationPropertiesMapType set_equation_props = {
 
   nDOP = {22, 4, 2, 0};
   outPuts = {
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_displacement,
-    OutputNameType::out_mises,
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::displacement,
+    OutputNameType::mises,
 
-    OutputNameType::out_WSS,
-    OutputNameType::out_traction,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_vortex,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_energyFlux,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_absVelocity,
-    OutputNameType::out_stress,
-    OutputNameType::out_cauchy,
-    OutputNameType::out_strain,
-    OutputNameType::out_jacobian,
-    OutputNameType::out_defGrad,
-    OutputNameType::out_integ,
-    OutputNameType::out_fibDir,
-    OutputNameType::out_fibAlign,
+    OutputNameType::WSS,
+    OutputNameType::traction,
+    OutputNameType::vorticity,
+    OutputNameType::vortex,
+    OutputNameType::strainInv,
+    OutputNameType::energyFlux,
+    OutputNameType::viscosity,
+    OutputNameType::absVelocity,
+    OutputNameType::stress,
+    OutputNameType::cauchy,
+    OutputNameType::strain,
+    OutputNameType::jacobian,
+    OutputNameType::defGrad,
+    OutputNameType::integ,
+    OutputNameType::fibDir,
+    OutputNameType::fibAlign,
 
-    OutputNameType::out_divergence,
-    OutputNameType::out_acceleration
+    OutputNameType::divergence,
+    OutputNameType::acceleration
   };
 
   // Set solver parameters.
@@ -429,13 +429,13 @@ SetEquationPropertiesMapType set_equation_props = {
 
   if (eq_params->prestress.defined() && eq_params->prestress.value()) { 
     nDOP = {3,2,0,0};
-    outPuts = {OutputNameType::out_displacement, OutputNameType::out_stress, OutputNameType::out_strain};
+    outPuts = {OutputNameType::displacement, OutputNameType::stress, OutputNameType::strain};
   } else {
     nDOP = {8,2,0,0};
     outPuts = {
-      OutputNameType::out_displacement, OutputNameType::out_mises, OutputNameType::out_stress,
-      OutputNameType::out_strain, OutputNameType::out_velocity, OutputNameType::out_acceleration,
-      OutputNameType::out_integ, OutputNameType::out_jacobian 
+      OutputNameType::displacement, OutputNameType::mises, OutputNameType::stress,
+      OutputNameType::strain, OutputNameType::velocity, OutputNameType::acceleration,
+      OutputNameType::integ, OutputNameType::jacobian 
     };
   }
 
@@ -472,7 +472,7 @@ SetEquationPropertiesMapType set_equation_props = {
   }
 
   nDOP = {3, 1, 0, 0};
-  outPuts = {OutputNameType::out_displacement, OutputNameType::out_velocity, OutputNameType::out_acceleration };
+  outPuts = {OutputNameType::displacement, OutputNameType::velocity, OutputNameType::acceleration };
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
@@ -504,15 +504,15 @@ SetEquationPropertiesMapType set_equation_props = {
   
   nDOP = {9,1,0,0};
   outPuts = {
-    OutputNameType::out_displacement, 
-    OutputNameType::out_stress, 
-    OutputNameType::out_strain, 
-    OutputNameType::out_jacobian, 
-    OutputNameType::out_defGrad, 
-    OutputNameType::out_velocity, 
-    OutputNameType::out_integ,
-    OutputNameType::out_CGstrain,
-    OutputNameType::out_CGInv1
+    OutputNameType::displacement, 
+    OutputNameType::stress, 
+    OutputNameType::strain, 
+    OutputNameType::jacobian, 
+    OutputNameType::defGrad, 
+    OutputNameType::velocity, 
+    OutputNameType::integ,
+    OutputNameType::CGstrain,
+    OutputNameType::CGInv1
   };
 
   // Set solver parameters.
@@ -541,14 +541,14 @@ SetEquationPropertiesMapType set_equation_props = {
 
   nDOP = {8, 2, 3, 0};
   outPuts = {
-    OutputNameType::out_velocity,
-    OutputNameType::out_pressure,
-    OutputNameType::out_WSS,
-    OutputNameType::out_vorticity,
-    OutputNameType::out_traction,
-    OutputNameType::out_strainInv,
-    OutputNameType::out_viscosity,
-    OutputNameType::out_divergence
+    OutputNameType::velocity,
+    OutputNameType::pressure,
+    OutputNameType::WSS,
+    OutputNameType::vorticity,
+    OutputNameType::traction,
+    OutputNameType::strainInv,
+    OutputNameType::viscosity,
+    OutputNameType::divergence
   };
 
   // Set solver parameters.
@@ -581,26 +581,26 @@ SetEquationPropertiesMapType set_equation_props = {
 
   if (eq_params->prestress.defined() && eq_params->prestress.value()) { 
     nDOP = {4,2,0,0};
-    outPuts = {OutputNameType::out_displacement, OutputNameType::out_stress, OutputNameType::out_cauchy, OutputNameType::out_strain};
+    outPuts = {OutputNameType::displacement, OutputNameType::stress, OutputNameType::cauchy, OutputNameType::strain};
   } else {
     nDOP = {17, 2, 0, 0};
-    outPuts = {OutputNameType::out_displacement,
-               OutputNameType::out_mises,
-               OutputNameType::out_stress,
-               OutputNameType::out_cauchy,
-               OutputNameType::out_strain,
-               OutputNameType::out_jacobian,
-               OutputNameType::out_defGrad,
-               OutputNameType::out_integ,
-               OutputNameType::out_fibDir,
-               OutputNameType::out_fibAlign,
-               OutputNameType::out_velocity,
-               OutputNameType::out_acceleration,
-               OutputNameType::out_fibStretch,
-               OutputNameType::out_fibStretchRate,
-               OutputNameType::out_activeTensionFibers,
-               OutputNameType::out_activeTensionSheets,
-               OutputNameType::out_activeTensionNormal};
+    outPuts = {OutputNameType::displacement,
+               OutputNameType::mises,
+               OutputNameType::stress,
+               OutputNameType::cauchy,
+               OutputNameType::strain,
+               OutputNameType::jacobian,
+               OutputNameType::defGrad,
+               OutputNameType::integ,
+               OutputNameType::fibDir,
+               OutputNameType::fibAlign,
+               OutputNameType::velocity,
+               OutputNameType::acceleration,
+               OutputNameType::fibStretch,
+               OutputNameType::fibStretchRate,
+               OutputNameType::activeTensionFibers,
+               OutputNameType::activeTensionSheets,
+               OutputNameType::activeTensionNormal};
   }
 
   // Set solver parameters.
@@ -635,25 +635,25 @@ SetEquationPropertiesMapType set_equation_props = {
   read_domain(simulation, eq_params, lEq, propL);
 
   nDOP = {19, 2, 0, 0};
-  outPuts = {OutputNameType::out_displacement,
-             OutputNameType::out_mises,
-             OutputNameType::out_stress,
-             OutputNameType::out_cauchy,
-             OutputNameType::out_strain,
-             OutputNameType::out_jacobian,
-             OutputNameType::out_defGrad,
-             OutputNameType::out_integ,
-             OutputNameType::out_fibDir,
-             OutputNameType::out_fibAlign,
-             OutputNameType::out_velocity,
-             OutputNameType::out_pressure,
-             OutputNameType::out_acceleration,
-             OutputNameType::out_divergence,
-             OutputNameType::out_fibStretch,
-             OutputNameType::out_fibStretchRate,
-             OutputNameType::out_activeTensionFibers,
-             OutputNameType::out_activeTensionSheets,
-             OutputNameType::out_activeTensionNormal};
+  outPuts = {OutputNameType::displacement,
+             OutputNameType::mises,
+             OutputNameType::stress,
+             OutputNameType::cauchy,
+             OutputNameType::strain,
+             OutputNameType::jacobian,
+             OutputNameType::defGrad,
+             OutputNameType::integ,
+             OutputNameType::fibDir,
+             OutputNameType::fibAlign,
+             OutputNameType::velocity,
+             OutputNameType::pressure,
+             OutputNameType::acceleration,
+             OutputNameType::divergence,
+             OutputNameType::fibStretch,
+             OutputNameType::fibStretchRate,
+             OutputNameType::activeTensionFibers,
+             OutputNameType::activeTensionSheets,
+             OutputNameType::activeTensionNormal};
 
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_GMRES, lEq);
