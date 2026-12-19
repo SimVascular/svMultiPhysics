@@ -1,11 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-//-------------------------------------------------------------------------
-// Graduate [sic] minimum residual algorithm is implemented here for vector
-// and scaler problems.
-//-------------------------------------------------------------------------
-
 #include "gmres.h"
 
 #include "fsils_api.hpp"
@@ -94,13 +89,11 @@ Array3<double>& krylov_basis(fsi_linear_solver::FSILS_subLsType &ls,
 
 } // namespace
 
-/// @brief Solver the system Val * X = R.
-///
-/// Reproduces the Fortran 'GMRES' subroutine.
-//
+// Reproduces the Fortran GMRES subroutine.
 void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
            fsi_linear_solver::FSILS_subLsType &ls, const int dof,
-           const Array<double> &Val, const Array<double> &R, Array<double> &X) {
+           const Array<double> &Val, const Array<double> &R, Array<double> &X,
+           const bool precondition_faces) {
 #define n_debug_gmres
 #ifdef debug_gmres
   DebugMsg dmsg(__func__,  lhs.commu.task);
@@ -149,13 +142,9 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
       u.set_slice(0, R - u_slice);
     }
 
-    for (auto& face : lhs.face) {
-      if (face.coupledFlag) {
-        auto u_slice = u.rslice(0);
-        auto unCondU = u.rslice(0);
-        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, u_slice);
-        break; 
-      }
+    if (precondition_faces) {
+      auto residual = u.rslice(0);
+      add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, residual, residual);
     }
 
     err[0] = norm::fsi_ls_normv(dof, mynNo, lhs.commu, u.rslice(0));
@@ -197,13 +186,8 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
 
       ls.itr = ls.itr + 1;
 
-      for (auto& face : lhs.face) {
-        if (face.coupledFlag) {
-          auto u_slice_1 = u.rslice(i+1);
-          auto unCondU = u.rslice(i+1);
-          add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, unCondU, u_slice_1);
-          break;
-        }
+      if (precondition_faces) {
+        add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_PRE, u_slice_1, u_slice_1);
       }
 
       orthogonalize_v(lhs, dof, nNo, mynNo, i, u, h);
@@ -414,17 +398,7 @@ void gmres_s(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
   ls.dB  = 10.0 * log(ls.fNorm / ls.dB);
 }
 
-//---------
-// gmres_v
-//---------
-// Generalized minimum residual algorithm implemented vector problems.
-//
-// The Array3::rslice() method is used to create an Array object with 
-// data directly referenced to the Array3 data. This eliminates the overhead 
-// of copying data to and from an Array3 object.
-//
-// Reproduces the Fortran 'GMRESV' subroutine.
-//
+// Reproduces the Fortran GMRESV subroutine using rslice() to avoid basis copies.
 void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_subLsType& ls, const int dof,
     const Array<double>& Val, Array<double>& R)
 {
@@ -442,8 +416,8 @@ void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
   // - 'flag' is always false, so this function never applies the approximate
   //   inverse of the operator of the coupled faces (BCOP_TYPE_PRE), and does
   //   not use face.nS, which compute_coupled_face_norms() computes below.
-  //   gmres() and cgrad::schur() do apply it. gmres_s() declares the same
-  //   variable and does not use it.
+  //   gmres() and cgrad::schur() apply it only with symmetric scaling.
+  //   gmres_s() declares the same variable and does not use it.
   // - compute_coupled_face_norms() is called with dof - 1 components. For an
   //   equation with dof == nsd, such as struct, this leaves out the last
   //   component of the face vectors, while add_bc_mul() applies all of them.

@@ -5,6 +5,13 @@
 
 namespace bicgs {
 
+/// @brief Solve the vector system with BiCGStab, including coupled Neumann terms.
+///
+/// @param[in] lhs Sparse matrix layout, communicator and coupled faces.
+/// @param[in,out] ls BiCGStab settings and convergence statistics.
+/// @param[in] dof Unknowns per node.
+/// @param[in] K Scaled sparse matrix.
+/// @param[in,out] R Right-hand side on entry, solution on return.
 void bicgsv(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_subLsType& ls, const int dof,
     const Array<double>& K, Array<double>& R);
 

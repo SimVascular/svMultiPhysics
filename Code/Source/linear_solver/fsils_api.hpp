@@ -104,6 +104,18 @@ void fsils_ls_create(FSILS_lsType& ls, LinearSolverType LS_type, double relTol =
   double absTol = consts::double_inf, int maxItr = consts::int_inf, int dimKry = consts::int_inf, 
   std::array<double,2> relTolIn = {}, std::array<double,2> absTolIn = {}, std::array<int,2> maxItrIn = {});
 
+/// @brief Solve the constrained system with the selected FSILS solver.
+///
+/// @param[in,out] lhs Distributed system, face selection and scaled coupling vectors.
+/// @param[in,out] ls Solver settings, workspace and convergence statistics.
+/// @param[in] dof Unknowns per node.
+/// @param[in,out] Ri Right-hand side replaced by the solution in mesh node order
+///   (`dof x lhs.nNo`).
+/// @param[in,out] Val Sparse matrix blocks scaled in place (`dof*dof x lhs.nnz`).
+/// @param[in] prec Diagonal or row and column scaling.
+/// @param[in] incL Per-face inclusion flags. An empty vector includes all faces.
+/// @param[in] res Per-face coefficients. A nonzero value couples an included Neumann face.
+/// @throws svmp::CoreException If CG is selected with a coupled Neumann face.
 void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<double>& Ri, Array<double>& Val,
     const consts::PreconditionerType prec, const Vector<int>& incL, const Vector<double>& res);
 
