@@ -797,8 +797,14 @@ void fsi_ls_ini(ComMod& com_mod, const CmMod& cm_mod, bcType& lBc, const faceTyp
       fsils_bc_create(com_mod.lhs, lsPtr, BcType::BC_TYPE_Dir, gNodes, sVl);
 
     } else if (btest(lBc.bType, iBC_res)) {
-      // Compute integral of normal vector over the face (needed for resistance BC/0D-coupling)
+      // Compute integral of normal vector over the face (needed for resistance BC/0D-coupling),
+      // without (flow rate) and with (pressure load) the spatial profile of the pressure
       sV = 0.0;
+      Array<double> sVp(nsd,tnNo), sVpl(nsd,nNo);
+      Vector<double> profile(tnNo);
+      for (int a = 0; a < nNo; a++) {
+        profile(lFa.gN(a)) = lBc.gx(a);
+      }
       for (int e = 0; e < lFa.nEl; e++) {
         if (lFa.eType == ElementType::NRB) {
           // CALL NRBNNXB(msh(iM),lFa,e)
@@ -807,10 +813,16 @@ void fsi_ls_ini(ComMod& com_mod, const CmMod& cm_mod, bcType& lBc, const faceTyp
           auto Nx = lFa.Nx.slice(g);
           const Vector<double> n = nn::gnnb(com_mod, lFa, e, g, Nx, solutions);
 
+          double profile_g = 0.0;
+          for (int a = 0; a < lFa.eNoN; a++) {
+            profile_g += lFa.N(a,g)*profile(lFa.IEN(a,e));
+          }
+
           for (int a = 0; a < lFa.eNoN; a++) {
             int Ac = lFa.IEN(a,e);
             for (int i = 0; i < nsd; i++) {
               sV(i,Ac) = sV(i,Ac) + lFa.N(a,g)*lFa.w(g)*n(i);
+              sVp(i,Ac) = sVp(i,Ac) + lFa.N(a,g)*lFa.w(g)*profile_g*n(i);
             }
           }
         }
@@ -820,6 +832,7 @@ void fsi_ls_ini(ComMod& com_mod, const CmMod& cm_mod, bcType& lBc, const faceTyp
         for (int a = 0; a < lFa.nNo; a++) {
           int Ac = lFa.gN(a);
           sVl.set_col(a, sV.col(Ac));
+          sVpl.set_col(a, sVp.col(Ac));
         }
       }
 
@@ -828,6 +841,7 @@ void fsi_ls_ini(ComMod& com_mod, const CmMod& cm_mod, bcType& lBc, const faceTyp
       
       // Fills lhs.face(i) variables, including unit_pressure_load
       fsils_bc_create(com_mod.lhs, lsPtr, BcType::BC_TYPE_Neu, gNodes, sVl); 
+      fsils_bc_update(com_mod.lhs, lsPtr, sVpl, sVl);
     } else {
       lBc.lsPtr = -1;
     }
