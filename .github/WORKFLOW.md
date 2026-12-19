@@ -61,7 +61,7 @@ The workflow creates a versioned Git tag and GHCR image tag only after a `dev` b
 
 **Purpose**: Validate the staged dependency image before it receives a versioned `dev` tag. This reusable workflow is called by the image workflow and cannot be started directly from the Actions tab.
 
-It receives the image repository, immutable image digest, svMultiPhysics source commit, and build type from the caller. It reads the svZeroDSolver tag and commit from that source commit's `release.json` and verifies that the tag still points to the pinned commit. On separate Ubuntu runners, it builds the default, Trilinos, and PETSc solver configurations against the exact image, builds the pinned svZeroDSolver commit, and runs unit and integration tests. Successful job summaries record the image digest, source commits, configuration, and build type; outcomes are shown in GitHub Actions. A failure prevents the caller from creating the versioned `dev` Git and image tags.
+It receives the image repository, immutable image digest, svMultiPhysics source commit, and build type from the caller. It reads the svZeroDSolver tag and commit from that source commit's `release.json` and verifies that the tag still points to the pinned commit. On separate Ubuntu runners, it builds the default, Trilinos, and PETSc solver configurations against the exact image, builds the pinned svZeroDSolver and svOneDSolver commits, and runs unit and integration tests. Successful job summaries record the image digest, source commits, configuration, and build type; outcomes are shown in GitHub Actions. A failure prevents the caller from creating the versioned `dev` Git and image tags.
 
 ### 5. Ubuntu 26 Package Build (`workflows/ubuntu26-packages.yml`)
 
@@ -85,7 +85,7 @@ Only after the default and Trilinos validation jobs pass does a manual Release r
 
 **Access control**: Only members of the Refactoring Team may run this workflow in the upstream repository. A repository administrator must enforce this with an Actions policy scoped to this workflow and the `workflow_dispatch` event; the workflow file alone does not restrict who can start a manual run.
 
-Each package job builds one solver configuration, runs its unit and integration tests with the pinned svZeroDSolver source, checks the Debian package version, and uploads the package and SHA-256 checksum as an Actions artifact. The default job also captures the dependency image's full version inventory, including Ubuntu, Conda, and Python packages. A dependent validation job for each configuration runs in a clean, digest-pinned Ubuntu 26.04 container. It verifies the pinned svZeroDSolver release package against the checksum in `release.json`, installs both packages, checks the installed solver identity, and runs the integration suite against the installed solver using Python 3.12. Test results are uploaded as separate artifacts. After validation, the Ubuntu packages, checksums, and dependency inventory are also published to GitHub Releases for external testing. SimTK publication remains separate.
+Each package job builds one solver configuration, runs its unit and integration tests with the pinned svZeroDSolver and svOneDSolver sources, checks the Debian package version, and uploads the package and SHA-256 checksum as an Actions artifact. The default job also captures the dependency image's full version inventory, including Ubuntu, Conda, and Python packages. A dependent validation job for each configuration runs in a clean, digest-pinned Ubuntu 26.04 container. It verifies the pinned svZeroDSolver release package against the checksum in `release.json`, installs both packages, checks the installed solver identity, and runs the integration suite against the installed solver using Python 3.12. The packages do not ship svOneDSolver, so the 3D-1D coupling test is deselected there. Test results are uploaded as separate artifacts. After validation, the Ubuntu packages, checksums, and dependency inventory are also published to GitHub Releases for external testing. SimTK publication remains separate.
 
 ### 6. Build svMultiPhysics images ([`workflows/svmultiphysics-image.yml`](workflows/svmultiphysics-image.yml))
 
@@ -106,7 +106,7 @@ Dispatch the workflow as an authorized upstream release maintainer. GitHub requi
 
 1. **Resolve and verify image inputs** checks that the GitHub Release records the expected solver tag, commit, Release build type, and dependency image. It verifies the SHA-256, version, and architecture of both solver packages and the pinned svZeroDSolver package. Check the job summary for the resolved inputs before reviewing the builds.
 2. **Build default image** and **Build trilinos image** install the verified packages in the digest-pinned dependency image and check OCI provenance labels. The image artifacts include the saved images, inspection output, and provenance records.
-3. **Validate default image** and **Validate trilinos image** load those artifacts and check the installed solver identity (`svmultiphysics --version`), package metadata and provenance, shared libraries, and MPI startup at 1, 3, and 4 ranks. They run the integration suite against the installed solver using fixtures from the release commit. Check that both validation jobs passed and review their summaries and JUnit XML test-result artifacts.
+3. **Validate default image** and **Validate trilinos image** load those artifacts and check the installed solver identity (`svmultiphysics --version`), package metadata and provenance, shared libraries, and MPI startup at 1, 3, and 4 ranks. They run the integration suite against the installed solver using fixtures from the release commit, without the 3D-1D coupling test because the images do not ship svOneDSolver. Check that both validation jobs passed and review their summaries and JUnit XML test-result artifacts.
 
 #### Publication and safe reruns
 
@@ -180,12 +180,13 @@ The workflow reevaluates open PRs when labels, PRs, or reviews change, when poli
 
 **Steps**:
 1. **Build svZeroDSolver**: Clones and builds the ZeroD solver dependency
-2. **Build svMultiPhysics (Trilinos)**: Builds with Trilinos support and unit tests enabled
-3. **Build svMultiPhysics (PETSc)**: Builds with PETSc support as an alternative
-4. **Run Integration Tests**: Executes pytest tests in the `tests/` directory
-5. **Run Unit Tests**: Executes CTest unit tests
-6. **Generate Coverage**: Creates coverage reports only for Full Tests
-7. **Upload Coverage**: Sends coverage data to Codecov only for Full Tests on `main`
+2. **Build svOneDSolver**: Clones the pinned OneD solver commit and builds its interface library
+3. **Build svMultiPhysics (Trilinos)**: Builds with Trilinos support and unit tests enabled
+4. **Build svMultiPhysics (PETSc)**: Builds with PETSc support as an alternative
+5. **Run Integration Tests**: Executes pytest tests in the `tests/` directory
+6. **Run Unit Tests**: Executes CTest unit tests
+7. **Generate Coverage**: Creates coverage reports only for Full Tests
+8. **Upload Coverage**: Sends coverage data to Codecov only for Full Tests on `main`
 
 ### 2. Test macOS Action (`actions/test-macos/action.yml`)
 
@@ -195,10 +196,11 @@ The workflow reevaluates open PRs when labels, PRs, or reviews change, when poli
 1. **Install Dependencies**: Uses Homebrew to install GCC, VTK, OpenBLAS, LAPACK, Mesa, OpenMPI, Qt, and lcov
 2. **Install Miniconda**: Sets up Python environment
 3. **Build svZeroDSolver**: Clones and builds the ZeroD solver
-4. **Build svMultiPhysics**: Builds with unit tests enabled
-5. **Install Test Dependencies**: Creates conda environment with Python testing libraries
-6. **Run Integration Tests**: Executes pytest tests
-7. **Run Unit Tests**: Executes CTest unit tests
+4. **Build svOneDSolver**: Clones the pinned OneD solver commit and builds its interface library
+5. **Build svMultiPhysics**: Builds with unit tests enabled
+6. **Install Test Dependencies**: Creates conda environment with Python testing libraries
+7. **Run Integration Tests**: Executes pytest tests
+8. **Run Unit Tests**: Executes CTest unit tests
 
 ## Configuration Files
 

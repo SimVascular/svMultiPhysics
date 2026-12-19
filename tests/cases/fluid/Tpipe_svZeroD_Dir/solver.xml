@@ -2,7 +2,7 @@
     <GeneralSimulationParameters>
         <Continue_previous_simulation>false</Continue_previous_simulation>
         <Number_of_spatial_dimensions>3</Number_of_spatial_dimensions>
-        <Number_of_time_steps>300</Number_of_time_steps>
+        <Number_of_time_steps>50</Number_of_time_steps>
         <Time_step_size>0.001</Time_step_size>
         <Spectral_radius_of_infinite_time_step>0.5</Spectral_radius_of_infinite_time_step>
         <Increment_in_saving_restart_files>10000</Increment_in_saving_restart_files>
@@ -56,7 +56,6 @@
         <svZeroDSolver_interface> 
      	  <Coupling_type> semi-implicit </Coupling_type>
      	  <Configuration_file> solver_0d.json </Configuration_file>
-     	  <Shared_library> /Users/taeoukkim/Desktop/Simvascular_solvers/0Dsolver/svZeroDSolver/build/src/interface/libsvzero_interface.dylib </Shared_library>  
      	  <Initial_flows> 0.0 </Initial_flows>
      	  <Initial_pressures> 0.0 </Initial_pressures>
    	</svZeroDSolver_interface> 

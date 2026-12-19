@@ -186,6 +186,7 @@ endif()
 
 add_subdirectory(Core)
 add_subdirectory(common/math)
+add_subdirectory(common/shared_library)
 add_subdirectory(FE/Common)
 add_subdirectory(FE/Quadrature)
 add_subdirectory(FE/Basis)
@@ -194,6 +195,7 @@ set(SVMP_ARCHITECTURE_TARGETS
   svmp_core
   svmp_fe_common
   svmp_math
+  svmp_shared_library
   svmp_fe_basis
   svmp_fe_quadrature
 )
@@ -388,9 +390,11 @@ if(ENABLE_UNIT_TEST)
   # add test.cpp for unit test
 
   # Automatically find all test files under unitTests directory
-  file(GLOB_RECURSE TEST_SOURCES 
+  file(GLOB_RECURSE TEST_SOURCES
     "../../../tests/unitTests/*.cpp"
   )
+  # The fixture library is built separately, so the tests can load it with dlopen.
+  list(FILTER TEST_SOURCES EXCLUDE REGEX "/shared_library/fixture/")
   list(LENGTH TEST_SOURCES TEST_SOURCES_COUNT)
   message(STATUS "Found ${TEST_SOURCES_COUNT} test files")
   foreach(TEST_SOURCE ${TEST_SOURCES})
@@ -443,6 +447,16 @@ if(ENABLE_UNIT_TEST)
   # macro.
   target_compile_definitions(run_all_unit_tests PRIVATE
     UNIT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/unitTests/reference_data"
+  )
+
+  # Build the fixture library loaded by the SharedLibrary tests, and pass its
+  # folder to the tests as a preprocessor macro.
+  add_library(svmp_test_shared_library SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/unitTests/common/shared_library/fixture/svmp_test_shared_library.cpp
+  )
+  add_dependencies(run_all_unit_tests svmp_test_shared_library)
+  target_compile_definitions(run_all_unit_tests PRIVATE
+    SHARED_LIBRARY_TEST_DIR="$<TARGET_FILE_DIR:svmp_test_shared_library>"
   )
 
   # gtest_discover_tests(runUnitTest)

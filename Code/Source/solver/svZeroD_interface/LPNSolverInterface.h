@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) Stanford University, The Regents of the University of California, and others.
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <dlfcn.h>
+#include <memory>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
 #include <vector>
+
+#include "shared_library/SharedLibrary.h"
 
 #ifndef LPNSolverInterface_h
 #define LPNSolverInterface_h
@@ -18,9 +20,19 @@ class LPNSolverInterface
 {
   public:
     LPNSolverInterface();
-    ~LPNSolverInterface();
 
-    void load_library(const std::string& interface_lib);
+    /**
+     * @brief Load the svZeroDSolver interface library and get pointers to its
+     * interface functions.
+     *
+     * @param[in] library_folder Folder containing the library, or empty to
+     *   search the dynamic loader path.
+     *
+     * @throws svmp::DependencyException if the library or any of the
+     *   functions cannot be loaded.
+     */
+    void load_library(const std::string &library_folder);
+
     void initialize(std::string file_name);
     void increment_time(const double time, std::vector<double>& solution);
     void run_simulation(const double time, std::vector<double>& output_times, 
@@ -66,7 +78,9 @@ class LPNSolverInterface
     std::string lpn_set_external_step_size_name_;
     void (*lpn_set_external_step_size_)(const int, double);
 
-    void* library_handle_ = nullptr;
+    /// @brief The svZeroDSolver interface library.
+    std::unique_ptr<svmp::SharedLibrary> library_;
+
     int problem_id_ = 0;
     int system_size_ = 0;
     int num_cycles_ = 0;

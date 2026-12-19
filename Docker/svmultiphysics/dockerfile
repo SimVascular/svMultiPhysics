@@ -57,6 +57,10 @@ RUN set -eux; \
     interface="$(find /usr/local/sv/svZeroDSolver -type f -name libsvzero_interface.so -print -quit)"; \
     test -n "${executable}"; \
     test -n "${interface}"; \
+    # Register the svZeroDSolver library folder with the dynamic loader, so
+    # svMultiPhysics finds the interface library by name.
+    dirname "${interface}" > /etc/ld.so.conf.d/svzerodsolver.conf; \
+    ldconfig; \
     ln -s "${executable}" /usr/local/bin/svmultiphysics; \
     rm -rf /var/lib/apt/lists/* /tmp/svmultiphysics.deb /tmp/svzerodsolver.deb
 
