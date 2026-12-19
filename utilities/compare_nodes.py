@@ -13,12 +13,12 @@ import meshio
 import numpy as np
 
 
-def snapshots(path):
-    pat = re.compile(r"result_(\d+)\.vtu$")
+def snapshots(path, prefix):
+    pat = re.compile(rf"{re.escape(prefix)}_(\d+)\.vtu")
     found = {}
-    for file in sorted(path.rglob("result_*.vtu")):
+    for file in sorted(path.glob("*.vtu")):
         match = pat.fullmatch(file.name)
-        if not match:
+        if not match or not file.is_file():
             continue
         step = int(match[1])
         if step in found:
@@ -27,35 +27,14 @@ def snapshots(path):
     return found
 
 
-def align(a, b):
-    n = len(a.points)
-    if n != len(b.points) or len(a.cells) != len(b.cells):
+def check_mesh_alignment(a, b):
+    if len(a.points) != len(b.points) or len(a.cells) != len(b.cells):
         raise ValueError("point or cell block counts differ")
-    ids_a = a.point_data.get("GlobalNodeID")
-    ids_b = b.point_data.get("GlobalNodeID")
-    if (ids_a is None) != (ids_b is None):
-        raise ValueError("GlobalNodeID present in only one snapshot")
-    order = np.arange(n)
-    if ids_a is not None:
-        ids_a, ids_b = ids_a.reshape(-1), ids_b.reshape(-1)
-        order_a, order_b = np.argsort(ids_a), np.argsort(ids_b)
-        if (ids_a.size != n or ids_b.size != n
-                or np.unique(ids_a).size != n
-                or not np.array_equal(ids_a[order_a], ids_b[order_b])):
-            raise ValueError("GlobalNodeID arrays differ or contain duplicates")
-        order[order_a] = order_b
-        id_type = "GlobalNodeID"
-        if not np.array_equal(a.points, b.points[order]):
-            raise ValueError("point coordinates differ after GlobalNodeID alignment")
-    else:
-        ids_a = order
-        id_type = "VTK point index (zero-based)"
-        if not np.array_equal(a.points, b.points):
-            raise ValueError("no GlobalNodeID and point coordinates/order differ")
+    if not np.array_equal(a.points, b.points):
+        raise ValueError("point coordinates/order differ")
     for ca, cb in zip(a.cells, b.cells):
-        if ca.type != cb.type or not np.array_equal(order[ca.data], cb.data):
-            raise ValueError("cell connectivity/order differs after point alignment")
-    return order, ids_a, id_type
+        if ca.type != cb.type or not np.array_equal(ca.data, cb.data):
+            raise ValueError("cell connectivity/order differs")
 
 
 def read_snapshot(path):
@@ -67,13 +46,19 @@ def read_snapshot(path):
         raise ValueError(f"could not read VTU snapshot {path}") from error
 
 
+def scaled_rms(values, scale):
+    # Scale before squaring to avoid overflow or underflow.
+    return scale * np.sqrt(np.mean((values / scale) ** 2)) if scale else 0
+
+
 def compare(step, left, right, writer, field_atol, field_rtol):
     a, b = read_snapshot(left), read_snapshot(right)
     t1, t2 = a.field_data.get("TimeValue"), b.field_data.get("TimeValue")
     if (t1 is None) != (t2 is None) or (t1 is not None and not np.array_equal(t1, t2)):
         raise ValueError("snapshot times differ")
-    order, ids, id_type = align(a, b)
-    fields = (a.point_data.keys() | b.point_data.keys()) - {"GlobalNodeID"}
+    check_mesh_alignment(a, b)
+    n = len(a.points)
+    fields = a.point_data.keys() | b.point_data.keys()
     if not fields:
         raise ValueError("no nodal fields to compare")
     unknown = (field_atol.keys() | field_rtol.keys()) - fields
@@ -81,55 +66,55 @@ def compare(step, left, right, writer, field_atol, field_rtol):
         raise ValueError(f"unknown fields in tolerance options: {', '.join(sorted(unknown))}")
     bad = False
     for name in sorted(fields):
-        if name not in a.point_data or name not in b.point_data:
-            raise ValueError(f"field {name!r} missing from one snapshot")
+        x, y = a.point_data.get(name), b.point_data.get(name)
+        if any(data is not None and not np.issubdtype(data.dtype, np.floating)
+               for data in (x, y)):
+            left_type = x.dtype if x is not None else "missing"
+            right_type = y.dtype if y is not None else "missing"
+            raise ValueError(f"{name!r}: expected floating-point point data "
+                             f"(baseline={left_type}, candidate={right_type})")
+        if x is None or y is None:
+            missing_from = "baseline" if x is None else "candidate"
+            print(f"step {step}: field {name!r} missing from {missing_from}", file=sys.stderr)
+            bad = True
+            continue
         abs_tol = field_atol.get(name)
         rel_tol = field_rtol.get(name)
         if abs_tol is None and rel_tol is None:
             abs_tol = 0.0
-        x, y = a.point_data[name], b.point_data[name]
         if x.shape != y.shape:
             raise ValueError(f"{name!r}: shapes differ: {x.shape} vs {y.shape}")
-        integers = np.issubdtype(x.dtype, np.integer)
-        if integers != np.issubdtype(y.dtype, np.integer):
-            raise ValueError(f"{name!r}: cannot compare an integer field with a floating-point field")
-        if not integers:
-            x, y = x.astype(np.float64, copy=False), y.astype(np.float64, copy=False)
-        x = x.reshape(len(ids), -1)
-        y = y[order].reshape(len(ids), -1)
+        x = x.astype(np.float64, copy=False).reshape(n, -1)
+        y = y.astype(np.float64, copy=False).reshape(n, -1)
         for j in range(x.shape[1]):
             ref, candidate = x[:, j], y[:, j]
+            finite_ref = np.isfinite(ref)
             with np.errstate(invalid="ignore", over="ignore"):
-                if integers:
-                    # Python integers avoid both Float64 rounding and fixed-width overflow.
-                    abs_delta = np.abs(candidate.astype(object) - ref.astype(object))
-                    valid = np.ones(ref.shape, dtype=bool)
-                else:
-                    delta = candidate - ref
-                    valid = np.isfinite(ref) & np.isfinite(candidate) & np.isfinite(delta)
-                    abs_delta = np.abs(delta[valid])
-                exceeded = abs_delta > abs_tol if abs_tol is not None else None
-                if rel_tol is not None:
-                    relative_limit = rel_tol * np.abs(ref[valid].astype(np.float64, copy=False))
-                    exceeds_relative = abs_delta > relative_limit
-                    exceeded = exceeds_relative if exceeded is None else exceeded | exceeds_relative
-                outside = np.count_nonzero(exceeded)
-            nonfinite = len(ids) - np.count_nonzero(valid)
+                delta = candidate - ref
+                valid = finite_ref & np.isfinite(candidate) & np.isfinite(delta)
+                abs_delta = np.abs(delta[valid])
+                limit = abs_tol or 0.0
+                if rel_tol:
+                    limit = limit + rel_tol * np.abs(ref[valid])
+                outside = np.count_nonzero(abs_delta > limit)
+            nonfinite = n - np.count_nonzero(valid)
             changed = np.count_nonzero(abs_delta)
+            baseline_rms = ""
+            ref_values = ref[finite_ref]
+            if ref_values.size:
+                baseline_rms = scaled_rms(ref_values, np.max(np.abs(ref_values)))
             max_abs = rms = worst = ref_worst = candidate_worst = ""
             if abs_delta.size:
                 index = int(abs_delta.argmax())
                 max_abs = abs_delta[index]
-                rms = 0
-                if max_abs:
-                    scaled = abs_delta.astype(np.float64, copy=False) / max_abs
-                    rms = max_abs * np.sqrt(np.mean(scaled ** 2))
+                rms = scaled_rms(abs_delta, max_abs)
                 if changed:
-                    k = np.flatnonzero(valid)[index]
-                    worst, ref_worst, candidate_worst = ids[k], ref[k], candidate[k]
-            writer.writerow((step, name, j, len(ids), changed, outside, nonfinite,
-                             max_abs, rms, id_type, worst, ref_worst, candidate_worst,
-                             abs_tol, rel_tol))
+                    worst = np.flatnonzero(valid)[index]
+                    ref_worst, candidate_worst = ref[worst], candidate[worst]
+            writer.writerow((step, name, j, n, changed, outside, nonfinite,
+                             max_abs, rms, "VTK point index (zero-based)",
+                             worst, ref_worst, candidate_worst,
+                             abs_tol, rel_tol, baseline_rms))
             bad |= bool(outside or nonfinite)
     return bad
 
@@ -154,10 +139,16 @@ def parse_field_tolerances(parser, assignments, option):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", type=Path)
-    parser.add_argument("candidate", type=Path)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="A finite difference passes if it is at most atol + rtol * abs(baseline). "
+               "Omitted tolerances contribute zero.",
+    )
+    parser.add_argument("baseline", type=Path, metavar="BASELINE_OUTPUT")
+    parser.add_argument("candidate", type=Path, metavar="CANDIDATE_OUTPUT")
     parser.add_argument("--steps", nargs="+", type=int)
+    parser.add_argument("--prefix", default="result",
+                        help="snapshot filename prefix in both directories (default: %(default)s)")
     parser.add_argument("--field-atol", action="append", default=[], metavar="FIELD=VALUE",
                         help="absolute tolerance for one field; repeat for other fields")
     parser.add_argument("--field-rtol", action="append", default=[], metavar="FIELD=VALUE",
@@ -165,14 +156,9 @@ def main():
     args = parser.parse_args()
     field_atol = parse_field_tolerances(parser, args.field_atol, "--field-atol")
     field_rtol = parse_field_tolerances(parser, args.field_rtol, "--field-rtol")
-    for field in sorted(field_atol.keys() & field_rtol.keys()):
-        abs_zero = field_atol[field] == 0
-        if abs_zero != (field_rtol[field] == 0):
-            option = "--field-atol" if abs_zero else "--field-rtol"
-            parser.error(f"tolerances for {field!r}: zero and positive tolerances "
-                         f"cannot be paired; omit {option} {field}=0")
     try:
-        left, right = map(snapshots, (args.baseline, args.candidate))
+        left = snapshots(args.baseline, args.prefix)
+        right = snapshots(args.candidate, args.prefix)
         steps = sorted(set(args.steps) if args.steps else left.keys() | right.keys())
         missing = [s for s in steps if s not in left or s not in right]
         if not steps or missing:
@@ -182,7 +168,7 @@ def main():
                          "changed_finite", "outside_tolerance_finite", "nonfinite",
                          "max_abs_difference", "rms_difference", "node_id_type",
                          "worst_node", "baseline_at_worst", "candidate_at_worst",
-                         "applied_atol", "applied_rtol"))
+                         "applied_atol", "applied_rtol", "baseline_rms"))
         bad = False
         for step in steps:
             try:
