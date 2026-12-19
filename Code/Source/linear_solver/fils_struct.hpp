@@ -282,6 +282,10 @@ class FSILS_lsType
     Array<double> Gt, mK, mG, mD, P, MP;
     Vector<double> mL;
     Array3<double> U, MU;
+
+    /// Row and column pointers of the nonzero blocks stored in Gt (TMP)
+    Array<int> GtRow;
+    Vector<int> GtCol;
 };
 
 
