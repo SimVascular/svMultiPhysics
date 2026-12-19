@@ -29,24 +29,24 @@ namespace ns_solver {
 /// Modifies: no globals
 //
 void depart(fsi_linear_solver::FSILS_lhsType& lhs, const int nsd, const int dof, const int nnz, 
-    const Array<double>& Val, Array<double>& Gt, Array<double>& mK, Array<double>& mG, Array<double>& mD, Vector<double>& mL)
+    const Array<double>& Val, Array<double>& Gt, Array<double>& mK, Array<double>& mGL, Array<double>& mD)
 {
   for (int i = 0; i < nnz; i++) {
     for (int a = 0; a < nsd; a++) {
       for (int b = 0; b < nsd; b++) {
         mK(a*nsd+b,i) = Val(a*dof+b,i);
       }
-      mG(a,i) = Val(a*dof+nsd,i);
+      mGL(a,i) = Val(a*dof+nsd,i);
       mD(a,i) = Val(nsd*dof+a,i);
     }
-    mL(i) = Val(nsd*dof+nsd,i);
+    mGL(nsd,i) = Val(nsd*dof+nsd,i);
   }
 
   // Gt = -G^T, so entry i takes the G block of its transposed entry.
   for (int i = 0; i < nnz; i++) {
     int j = lhs.transPtr(i);
     for (int m = 0; m < nsd; m++) {
-      Gt(m,i) = j < 0 ? 0.0 : -mG(m,j);
+      Gt(m,i) = j < 0 ? 0.0 : -mGL(m,j);
     }
   }
 }
@@ -143,16 +143,14 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
 
   // The work arrays are kept in 'ls' and reallocated only when their shape
   // changes. Entries are written before they are read, so they are not zeroed.
-  auto &Gt = ls.Gt, &mK = ls.mK, &mG = ls.mG, &mD = ls.mD, &P = ls.P, &MP = ls.MP;
-  auto &mL = ls.mL;
+  auto &Gt = ls.Gt, &mK = ls.mK, &mGL = ls.mGL, &mD = ls.mD, &P = ls.P, &MP = ls.MP;
   auto &U = ls.U, &MU = ls.MU;
 
   if (mK.nrows() != nsd*nsd || mK.ncols() != nnz || U.ncols() != nNo || U.nslices() != iB) {
     Gt.resize(nsd,nnz);
     mK.resize(nsd*nsd,nnz);
-    mG.resize(nsd,nnz);
+    mGL.resize(nsd+1,nnz);
     mD.resize(nsd,nnz);
-    mL.resize(nnz);
     P.resize(nNo,iB,false);
     MP.resize(nNo,nB,false);
     U.resize(nsd,nNo,iB,false);
@@ -161,9 +159,9 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
 
   // Store sections of the 'Val' array into separate arrays: 'Gt', 'mK', etc.
   //
-  // Modfies: Gt, mK, mG, mD, and mL.
+  // Modfies: Gt, mK, mGL and mD.
   //
-  depart(lhs, nsd, dof, nnz, Val, Gt, mK, mG, mD, mL);
+  depart(lhs, nsd, dof, nnz, Val, Gt, mK, mGL, mD);
 
   // Computes lhs.face[].nS for each face.
   //
@@ -215,10 +213,10 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     // P = [L + G^t*G]^-1*P
     //
     P_col = P.rcol(i);
-    cgrad::schur(lhs, ls.CG, nsd, Gt, mG, mL, P_col);
+    cgrad::schur(lhs, ls.CG, nsd, Gt, mGL, P_col);
     //P.set_col(i, P_col);
 
-    // MU1 = G*P
+    // MU1 = G*P and MP1 = L*P
     //
     #ifdef debug_ns_solver
     dmsg << "i: " << i+1;
@@ -226,7 +224,8 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
     #endif
     P_col = P.rcol(i);
     auto MU_iB = MU.rslice(iB);
-    spar_mul::fsils_spar_mul_sv(lhs, lhs.rowPtr, lhs.colPtr, nsd, mG, P_col, MU_iB);
+    auto MP_iB = MP.rcol(iB);
+    spar_mul::fsils_spar_mul_sv_ss(lhs, lhs.rowPtr, lhs.colPtr, nsd, mGL, P_col, MU_iB, MP_iB);
     //MU.set_slice(iB, MU_iB); 
 
     // MU2 = Rm - G*P
@@ -248,12 +247,6 @@ void ns_solver(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_l
 
     add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, U.rslice(i), MU_iBB);
     //MU.set_slice(iBB, MU_iBB);
-
-    // MP1 = L*P
-    //
-    auto MP_iB = MP.rcol(iB);
-    spar_mul::fsils_spar_mul_ss(lhs, lhs.rowPtr, lhs.colPtr, mL, P.rcol(i), MP_iB);
-    //MP.set_col(iB, MP_iB);
 
     // MP2 = D*U
     auto MP_iBB = MP.rcol(iBB);
