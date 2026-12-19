@@ -677,7 +677,12 @@ void set_bc_cmm(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
       throw std::runtime_error("[set_bc_cmm] CMM equation is formulated for tetrahedral elements (volume) and triangular (surface) elements");
     }
 
-    set_bc_cmm_l(com_mod, cm_mod, com_mod.msh[iM].fa[iFa], solutions);
+    auto& face = com_mod.msh[iM].fa[iFa];
+    set_bc_cmm_l(com_mod, cm_mod, face, solutions);
+
+    if (bc.robin_bc.is_initialized()) {
+      set_bc_rbnl(com_mod, face, bc.robin_bc, solutions);
+    }
   }
 }
 

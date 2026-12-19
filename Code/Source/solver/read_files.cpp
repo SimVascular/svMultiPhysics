@@ -38,6 +38,54 @@ namespace read_files_ns {
 #include "set_material_props.h"
 //#include "set_output_props.h"
 
+namespace {
+
+template <typename RobinParameters>
+bool robin_parameters_requested(const RobinParameters& robin_params)
+{
+  return robin_params.spatial_values_file_path.defined() ||
+         robin_params.stiffness.defined() ||
+         robin_params.damping.defined();
+}
+
+void initialize_cmm_tissue_support(
+    Simulation* simulation,
+    const BoundaryConditionTissueSupportParameters& robin_params,
+    bcType& lBc)
+{
+  auto& com_mod = simulation->com_mod;
+  const bool use_spatial_values = robin_params.spatial_values_file_path.defined();
+  const bool scalar_stiffness_defined = robin_params.stiffness.defined();
+  const bool scalar_damping_defined = robin_params.damping.defined();
+
+  if (use_spatial_values) {
+    if (scalar_stiffness_defined || scalar_damping_defined) {
+      throw std::runtime_error(
+          "[read_bc] Robin BC does not allow mixing Spatial_values_file_path with scalar "
+          "Stiffness or Damping values.");
+    }
+
+    lBc.robin_bc = RobinBoundaryCondition(
+        robin_params.spatial_values_file_path.value(),
+        robin_params.apply_along_normal_direction.value(),
+        com_mod.msh[lBc.iM].fa[lBc.iFa],
+        simulation->logger);
+    return;
+  }
+
+  const double stiffness = scalar_stiffness_defined ? robin_params.stiffness.value() : 0.0;
+  const double damping = scalar_damping_defined ? robin_params.damping.value() : 0.0;
+
+  lBc.robin_bc = RobinBoundaryCondition(
+      stiffness,
+      damping,
+      robin_params.apply_along_normal_direction.value(),
+      com_mod.msh[lBc.iM].fa[lBc.iFa],
+      simulation->logger);
+}
+
+} // namespace
+
 /// @brief Match two faces?
 ///
 /// \todo [TODO:DaveP] this has not been tested.
@@ -183,6 +231,13 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
     }
 
   } else if (std::set<std::string>{"Robin", "Rbn"}.count(bc_type)) {
+    if (lEq.phys == EquationType::phys_CMM) {
+      throw std::runtime_error(
+          "[read_bc] Robin support for deformable CMM walls must be configured on a "
+          "Type = CMM boundary condition using a Tissue_support subsection that "
+          "contains Stiffness, Damping, Spatial_values_file_path, and "
+          "Apply_along_normal_direction.");
+    }
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Robin)); 
     lBc.bType = utils::ibset(lBc.bType, enum_int(BoundaryConditionType::bType_Neu)); 
 
@@ -538,6 +593,46 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
                                             com_mod.msh[lBc.iM].fa[lBc.iFa],
                                             simulation->logger);
     }
+  }
+
+  if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_CMM))) {
+    const bool legacy_robin_requested =
+        robin_parameters_requested(*bc_params) ||
+        bc_params->apply_along_normal_direction.defined();
+
+    if (legacy_robin_requested) {
+      throw std::runtime_error(
+          "[read_bc] Stiffness, Damping, Apply_along_normal_direction, and "
+          "Spatial_values_file_path for a Type = CMM boundary condition must be "
+          "defined inside the Tissue_support subsection.");
+    }
+
+    const auto& tissue_support = bc_params->tissue_support;
+    const bool robin_requested = robin_parameters_requested(tissue_support);
+    const bool normal_only_defined = tissue_support.apply_along_normal_direction.defined();
+
+    if (normal_only_defined && !robin_requested) {
+      throw std::runtime_error(
+          "[read_bc] Apply_along_normal_direction in a Type = CMM Tissue_support subsection "
+          "requires Robin support to be enabled with Stiffness, Damping, or "
+          "Spatial_values_file_path.");
+    }
+
+    if (tissue_support.value_set && !robin_requested) {
+      throw std::runtime_error(
+          "[read_bc] Tissue_support on a Type = CMM boundary condition requires "
+          "Stiffness, Damping, or Spatial_values_file_path.");
+    }
+
+    if (robin_requested) {
+      initialize_cmm_tissue_support(simulation, tissue_support, lBc);
+    }
+  }
+
+  if (!utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_CMM)) &&
+      bc_params->tissue_support.value_set) {
+    throw std::runtime_error(
+        "[read_bc] Tissue_support is only valid on a Type = CMM boundary condition.");
   }
 
   
