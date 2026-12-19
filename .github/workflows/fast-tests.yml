@@ -21,10 +21,10 @@ jobs:
       run_tests: ${{ steps.set-outputs.outputs.run_tests }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check for relevant file changes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         id: filter
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -52,7 +52,7 @@ jobs:
     if: ${{ needs.check-for-changes.outputs.run_tests == 'true' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Run Ubuntu tests
         uses: ./.github/actions/test-ubuntu
 
@@ -64,7 +64,7 @@ jobs:
     if: ${{ needs.check-for-changes.outputs.run_tests == 'true' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Run macOS tests
         uses: ./.github/actions/test-macos
 

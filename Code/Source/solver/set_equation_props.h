@@ -474,8 +474,6 @@ SetEquationPropertiesMapType set_equation_props = {
   nDOP = {3, 1, 0, 0};
   outPuts = {OutputNameType::displacement, OutputNameType::velocity, OutputNameType::acceleration };
 
-  lEq.ls.relTol = 0.2;
-
   // Set solver parameters.
   read_ls(simulation, eq_params, SolverType::lSolver_CG, lEq);
 
