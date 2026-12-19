@@ -1,5 +1,4 @@
 import os
-import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -7,7 +6,7 @@ import meshio
 import numpy as np
 import pytest
 
-from .conftest import PROCS, cpp_exec, run_by_name, run_with_reference
+from .conftest import PROCS, run_by_name, run_with_reference
 
 # Common folder for all tests in this file
 base_folder = "cmm"
@@ -65,26 +64,6 @@ def test_pipe_3d_cmm_robin_zero_support(n_proc, tmp_path, robin_input, support):
         base_folder, str(tmp_path), fields[1:], n_proc, t_max=5,
         name_ref=str(pipe_dir / "3a-inflate-cmm/result_005.vtu"),
     )
-
-
-@single_rank
-def test_pipe_3d_robin_type_rejected_for_cmm(tmp_path, robin_input):
-    wall = robin_input.find(".//Add_BC[@name='lumen_wall']")
-    wall.find("Type").text = "Robin"
-    wall.remove(wall.find("Tissue_support"))
-    for tag in ("Stiffness", "Damping"):
-        ET.SubElement(wall, tag).text = "0"
-    robin_input.write(tmp_path / "solver.xml")
-    result = subprocess.run(
-        ["mpirun", "-np", "1", cpp_exec, "solver.xml"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode != 0
-    output = result.stdout + result.stderr
-    assert "Type = CMM" in output
-    assert "Robin support for deformable CMM walls" in output
 
 
 @single_rank

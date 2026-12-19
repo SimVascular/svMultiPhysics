@@ -145,8 +145,8 @@ still requires `Type = CMM`; Robin settings must be placed in the
 ### Robin regression tests
 
 Case `3c-inflate-cmm-robin` is a runnable example with stiffness 1e5 and zero
-damping. The tests use it to check displacement reduction and generate
-temporary inputs for zero uniform and spatial support, invalid wall syntax,
-and the effect of damping on initial wall-normal speed.
+damping. The tests check that stiffness reduces displacement, damping reduces
+initial wall-normal speed, and zero uniform or spatial support reproduces the
+baseline CMM solution.
 
 Run `pytest -q tests/test_cmm.py -k robin` from the repository root.
