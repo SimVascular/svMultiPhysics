@@ -25,7 +25,8 @@ def test_LV_Guccione_passive(n_proc):
 
 def test_LV_HolzapfelOgden_active(n_proc):
     test_folder = "LV_HolzapfelOgden_active"
-    run_with_reference(base_folder, test_folder, fields, n_proc)
+    fiber_fields = ["Fiber_direction1", "Fiber_direction2"]
+    run_with_reference(base_folder, test_folder, fields + fiber_fields, n_proc)
 
 @skip_if_no_trilinos
 def test_LV_HolzapfelOgden_active_trilinos_ml(n_proc):
