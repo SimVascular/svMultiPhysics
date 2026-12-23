@@ -4,9 +4,15 @@ execute_process(
   COMMAND git -C "${SV_REPOSITORY_ROOT}" rev-parse --verify HEAD
   OUTPUT_VARIABLE SV_SOURCE_COMMIT
   OUTPUT_STRIP_TRAILING_WHITESPACE
-  ERROR_QUIET
+  ERROR_VARIABLE _sv_git_error
+  ERROR_STRIP_TRAILING_WHITESPACE
   RESULT_VARIABLE _sv_git_result)
-if(NOT _sv_git_result EQUAL 0)
+if(NOT _sv_git_result STREQUAL "0")
+  if(EXISTS "${SV_REPOSITORY_ROOT}/.git")
+    message(FATAL_ERROR
+      "Cannot resolve Git HEAD in ${SV_REPOSITORY_ROOT}.\n"
+      "git rev-parse --verify HEAD failed (${_sv_git_result}):\n${_sv_git_error}")
+  endif()
   set(SV_SOURCE_COMMIT "unknown")
 else()
   execute_process(
