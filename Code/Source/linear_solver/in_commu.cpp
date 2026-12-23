@@ -14,6 +14,7 @@
 #include "fsils.hpp"
 #include "CmMod.h"
 #include "Array3.h"
+#include "math/ExactSum.h"
 
 #include "fsils_std.h"
 
@@ -21,57 +22,8 @@ namespace fsi_linear_solver {
 
 void fsils_commus(const FSILS_lhsType& lhs, Vector<double>& R)
 {
-  if (lhs.commu.nTasks == 1) {
-    return;
-  }
-
-  int nReq = lhs.nReq;
-  if (lhs.cS.size() == 0) {
-    return;
-  }
-
-  int nmax = std::max_element(lhs.cS.begin(), lhs.cS.end(), 
-    [](const FSILS_cSType& a, const FSILS_cSType& b){return a.n < b.n;})->n; 
-
-  Array<double> sB(nmax,nReq); 
-  Array<double> rB(nmax,nReq); 
-  std::vector<MPI_Request> rReq(nReq); 
-  std::vector<MPI_Request> sReq(nReq);
-
-  for (int i = 0; i < nReq; i++) {
-    for (int j = 0; j < lhs.cS[i].n; j++) { 
-      int k = lhs.cS[i].ptr(j);
-      sB(j,i) = R(k);
-    }
-  }
-
-  int mpi_tag = 1;
-
-  for (int i = 0; i < nReq; i++) {
-    auto rec_err = MPI_Irecv(rB.col_data(i), lhs.cS[i].n, mpreal, lhs.cS[i].iP, mpi_tag, lhs.commu.comm, &rReq[i]);
-    auto send_err = MPI_Isend(sB.col_data(i), lhs.cS[i].n, mpreal, lhs.cS[i].iP, mpi_tag, lhs.commu.comm, &sReq[i]);
-  }
-
-  // Wait for the MPI receive to complete.
-  //
-  for (int i = 0; i < nReq; i++) {
-    MPI_Status stat;
-    auto err = MPI_Wait(&rReq[i], &stat);
-  }
-
-  for (int i = 0; i < nReq; i++) {
-    for (int j = 0; j < lhs.cS[i].n; j++) { 
-      int k = lhs.cS[i].ptr(j);
-      R(k) = R(k) + rB(j,i);
-    }
-  }
-
-  // Wait for the MPI send to complete.
-  //
-  for (int i = 0; i < nReq; i++) {
-    MPI_Status stat;
-    auto err = MPI_Wait(&sReq[i], &stat);
-  }
+  Array<double> R_view(1, R.size(), R.data());
+  fsils_commuv(lhs, 1, R_view);
 }
 
 /// @brief This a both way communication with three main part:
@@ -131,6 +83,24 @@ void fsils_commuv(const FSILS_lhsType& lhs, int dof, Array<double>& R)
       for (int l = 0; l < dof; l++) { 
         R(l,k) = R(l,k) + rB(l,j,i);
       }
+    }
+  }
+
+  // Nodes shared by three or more processes get the correctly rounded sum of
+  // their copies, which does not depend on the order of the copies, so every
+  // copy gets the same bits. Nodes shared by two processes need nothing more:
+  // the single addition above is already correctly rounded.
+  //
+  std::vector<double> terms;
+  for (const auto& copies : lhs.exactSumPtr) {
+    auto [i0, j0] = copies[0];
+    int k = lhs.cS[i0].ptr(j0);
+    for (int l = 0; l < dof; l++) {
+      terms.assign(1, sB(l,j0,i0));
+      for (auto [i, j] : copies) {
+        terms.push_back(rB(l,j,i));
+      }
+      R(l,k) = svmp::math::exact_sum(terms);
     }
   }
 

@@ -364,6 +364,22 @@ void fsils_lhs_create(FSILS_lhsType& lhs, FSILS_commuType& commu, int gnNo, int 
       }
     }
   }
+
+  // Nodes shared by three or more processes, whose copies fsils_commuv() sums
+  // again on every process that shares them.
+  //
+  std::vector<std::vector<std::pair<int,int>>> copies(nNo);
+  for (int i = 0; i < lhs.nReq; i++) {
+    for (int j = 0; j < lhs.cS[i].n; j++) {
+      copies[lhs.cS[i].ptr[j]].emplace_back(i, j);
+    }
+  }
+  lhs.exactSumPtr.clear();
+  for (auto& c : copies) {
+    if (c.size() > 1) {
+      lhs.exactSumPtr.push_back(std::move(c));
+    }
+  }
 }
 
 //----------------
