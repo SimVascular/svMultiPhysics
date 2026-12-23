@@ -5,6 +5,7 @@
 // This file contains PetscImpl and PETSc-dependent functions. 
 
 #include "petsc_impl.h"
+#include <filesystem>
 #include <locale.h>
 #include <set>
 #include <stdexcept>
@@ -1131,13 +1132,31 @@ PetscLinearAlgebra::PetscImpl::coupled_neumann_dofs(const ComMod& com_mod) const
 //
 void PetscLinearAlgebra::PetscImpl::initialize(ComMod& com_mod, eqType& equation)
 {
-  // PETSc is initialized once, with the options file of the first equation that uses it.
+  // PETSc loads one options file collectively. Any PETSc equation can supply it.
   if (!pesc_initialized) {
+    std::string config_file;
+    for (int i = 0; i < com_mod.nEq; ++i) {
+      const auto& candidate = com_mod.eq[i];
+      if (candidate.linear_algebra_type != consts::LinearAlgebraType::petsc ||
+          candidate.ls.config.empty()) {
+        continue;
+      }
+
+      if (config_file.empty()) {
+        config_file = candidate.ls.config;
+      } else if (std::filesystem::path(config_file).lexically_normal() !=
+                 std::filesystem::path(candidate.ls.config).lexically_normal()) {
+        throw std::runtime_error("[svMultiPhysics] ERROR: PETSc equations must share one "
+            "<Configuration_file>. Found '" + config_file + "' and '" +
+            candidate.ls.config + "'.");
+      }
+    }
+
     petsc_destroy_all(com_mod.nEq);
 
     petsc_initialize(com_mod.lhs.nNo, com_mod.lhs.mynNo, com_mod.lhs.nnz, com_mod.nEq, 
         com_mod.ltg.data(), com_mod.lhs.map.data(), com_mod.lhs.rowPtr.data(), 
-        com_mod.lhs.colPtr.data(), equation.ls.config.data());
+        com_mod.lhs.colPtr.data(), config_file.data());
 
     pesc_initialized = true;
   }
