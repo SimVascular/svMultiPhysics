@@ -18,6 +18,9 @@ namespace svmp::FE::quadrature::detail {
 
 /** @cond INTERNAL */
 
+// Use the degree-p Gauss rule for v so a wedge can reuse its z rule.
+QuadratureRule make_gauss_triangle(int p, const QuadratureRule& v_rule);
+
 // Map line_node in [-1,1] to u = (1 + line_node) / 2 and 1 - u = (1 - line_node) / 2.
 // Using the original node preserves the distance to the endpoint even when u rounds to 1.
 inline std::pair<double, double> to_unit_interval(double line_node)

@@ -94,13 +94,12 @@ QuadratureRule reversed(const QuadratureRule& rule)
         {rule.points().rbegin(), rule.points().rend()}, {rule.weights().rbegin(), rule.weights().rend()});
 }
 
-/// @test A degree zero request must preserve the supplied rule's full degree and sample order.
+/// @test A standard rule must match the product of the same Gauss rule in all three directions.
 TEST(HexahedronImplementation, ReusesOneFactorForAllDirections)
 {
     const auto line = make_gauss_legendre_rule(4);
-    const auto rule = make_hexahedron_rule(4, line);
-    expect_same_ordered_rule(rule, make_hexahedron_rule(4, 4, 4, line, line, line));
-    expect_same_ordered_rule(rule, make_hexahedron_rule(0, line));
+    const auto rule = make_hexahedron_rule(4);
+    expect_same_ordered_rule(rule, make_hexahedron_rule(line, line, line));
     expect_product(rule, line, line, line);
     EXPECT_EQ(rule.polynomial_exactness(), 5);
 }
@@ -111,7 +110,7 @@ TEST(HexahedronImplementation, KeepsDistinctFactorsInOrderWithZFastest)
     const auto x = make_gauss_legendre_rule(3);
     const auto y = make_gauss_lobatto_rule(5);
     const auto z = make_gauss_legendre_rule(7);
-    const auto rule = make_hexahedron_rule(3, 5, 7, x, y, z);
+    const auto rule = make_hexahedron_rule(x, y, z);
     ASSERT_EQ(rule.num_points(), 32u);
     EXPECT_EQ(rule.polynomial_exactness(), 3);
     expect_product(rule, x, y, z);
@@ -122,18 +121,14 @@ TEST(HexahedronImplementation, KeepsDistinctFactorsInOrderWithZFastest)
     }
 }
 
-/// @test Enforce the range [0, 255] on every axis even when a rule declares higher exactness.
-TEST(HexahedronImplementation, BoundsEachTargetIndependentlyOfDeclaredExactness)
+/// @test Reject requests outside [0, 255] and preserve higher degrees declared by supplied factors.
+TEST(HexahedronImplementation, BoundsStandardRequests)
 {
-    constexpr int high = std::numeric_limits<int>::max();
-    const QuadratureRule line(CellFamily::Line, high, {QuadPoint::Zero()}, {2.0});
-    EXPECT_EQ(make_hexahedron_rule(255, line).polynomial_exactness(), high);
-    for (int p : {std::numeric_limits<int>::min(), -1, 256, high}) {
-        EXPECT_THROW((void)make_hexahedron_rule(p, line), InvalidArgumentException);
-        EXPECT_THROW((void)make_hexahedron_rule(p, 0, 0, line, line, line), InvalidArgumentException);
-        EXPECT_THROW((void)make_hexahedron_rule(0, p, 0, line, line, line), InvalidArgumentException);
-        EXPECT_THROW((void)make_hexahedron_rule(0, 0, p, line, line, line), InvalidArgumentException);
+    for (int p : {std::numeric_limits<int>::min(), -1, 256, std::numeric_limits<int>::max()}) {
+        EXPECT_THROW((void)make_hexahedron_rule(p), InvalidArgumentException);
     }
+    const QuadratureRule high(CellFamily::Line, 300, {QuadPoint::Zero()}, {2.0});
+    EXPECT_EQ(make_hexahedron_rule(high, high, high).polynomial_exactness(), 300);
 }
 
 /// @test Place each invalid factor on all three axes in turn to catch missing directional checks.
@@ -141,11 +136,10 @@ TEST(HexahedronImplementation, ValidatesEveryLineFactor)
 {
     const auto valid = make_gauss_legendre_rule(3);
     const auto reject = [&](const QuadratureRule& bad) {
-        EXPECT_THROW((void)make_hexahedron_rule(3, 0, 0, bad, valid, valid), InvalidArgumentException);
-        EXPECT_THROW((void)make_hexahedron_rule(0, 3, 0, valid, bad, valid), InvalidArgumentException);
-        EXPECT_THROW((void)make_hexahedron_rule(0, 0, 3, valid, valid, bad), InvalidArgumentException);
+        EXPECT_THROW((void)make_hexahedron_rule(bad, valid, valid), InvalidArgumentException);
+        EXPECT_THROW((void)make_hexahedron_rule(valid, bad, valid), InvalidArgumentException);
+        EXPECT_THROW((void)make_hexahedron_rule(valid, valid, bad), InvalidArgumentException);
     };
-    reject(make_gauss_legendre_rule(1));
     reject(QuadratureRule(CellFamily::Quad, 3, {QuadPoint::Zero()}, {4.0}));
     reject(QuadratureRule(CellFamily::Line, 3, {{-1.01, 0.0, 0.0}}, {2.0}));
     reject(QuadratureRule(CellFamily::Line, 3, {{1.01, 0.0, 0.0}}, {2.0}));
@@ -164,10 +158,10 @@ TEST(HexahedronImplementation, LimitsTheProductCountAcrossAllThreeAxes)
     const auto single = make_gauss_legendre_rule(1);
     const QuadratureRule split(CellFamily::Line, 1,
         std::vector<QuadPoint>(129, QuadPoint::Zero()), std::vector<double>(129, 2.0 / 129));
-    EXPECT_EQ(make_hexahedron_rule(1, 1, 1, split, single, single).num_points(), 129u);
-    EXPECT_THROW((void)make_hexahedron_rule(1, 1, 1, split, line, line), InvalidArgumentException);
-    EXPECT_THROW((void)make_hexahedron_rule(1, 1, 1, line, split, line), InvalidArgumentException);
-    EXPECT_THROW((void)make_hexahedron_rule(1, 1, 1, line, line, split), InvalidArgumentException);
+    EXPECT_EQ(make_hexahedron_rule(split, single, single).num_points(), 129u);
+    EXPECT_THROW((void)make_hexahedron_rule(split, line, line), InvalidArgumentException);
+    EXPECT_THROW((void)make_hexahedron_rule(line, split, line), InvalidArgumentException);
+    EXPECT_THROW((void)make_hexahedron_rule(line, line, split), InvalidArgumentException);
 }
 
 /// @test Check the point counts and exactness limits of standard and reduced cube rules.
@@ -177,12 +171,13 @@ TEST(HexahedronQualification, IntegratesStandardAndReducedRulesThroughEachDelive
     struct Case { int p; std::size_t count; int degree; };
     for (const auto [p, count, degree] : {Case{0, 1, 1}, {1, 1, 1}, {2, 8, 3}, {3, 8, 3}, {4, 27, 5}}) {
         SCOPED_TRACE(p);
-        const auto rule = make_hexahedron_rule(p, make_gauss_legendre_rule(p));
+        const auto rule = make_hexahedron_rule(p);
         ASSERT_EQ(rule.num_points(), count);
         EXPECT_EQ(rule.polynomial_exactness(), degree);
         expect_directional_exactness(rule, degree, degree, degree);
     }
-    const auto lobatto = make_hexahedron_rule(4, make_gauss_lobatto_rule(4));
+    const auto line = make_gauss_lobatto_rule(4);
+    const auto lobatto = make_hexahedron_rule(line, line, line);
     ASSERT_EQ(lobatto.num_points(), 64u);
     EXPECT_EQ(lobatto.polynomial_exactness(), 5);
     expect_directional_exactness(lobatto, 5, 5, 5);
@@ -194,19 +189,18 @@ TEST(HexahedronQualification, PreservesMixedDegreesAndReversedAxes)
     const auto x = make_gauss_legendre_rule(3);
     const auto y = make_gauss_lobatto_rule(5);
     const auto z = make_gauss_legendre_rule(7);
-    const auto rule = make_hexahedron_rule(2, 4, 6, x, y, z);
+    const auto rule = make_hexahedron_rule(x, y, z);
     EXPECT_EQ(rule.polynomial_exactness(), 3);
     expect_directional_exactness(rule, 3, 5, 7);
-    expect_same_ordered_rule(make_hexahedron_rule(2, 4, 6, reversed(x), reversed(y), reversed(z)),
-        reversed(rule));
+    expect_same_ordered_rule(make_hexahedron_rule(reversed(x), reversed(y), reversed(z)), reversed(rule));
 
     // Swapping axes preserves all moments through total degree 3 but changes the ordered samples.
-    const auto swapped = make_hexahedron_rule(6, 4, 2, z, y, x);
+    const auto swapped = make_hexahedron_rule(z, y, x);
     EXPECT_EQ(swapped.polynomial_exactness(), 3);
     expect_directional_exactness(swapped, 7, 5, 3);
     expect_product(swapped, z, y, x);
     EXPECT_NE(swapped.point(0), rule.point(0));
-    const auto middle = make_hexahedron_rule(4, 2, 6, y, x, z);
+    const auto middle = make_hexahedron_rule(y, x, z);
     EXPECT_EQ(middle.polynomial_exactness(), 3);
     expect_product(middle, y, x, z);
 }
@@ -215,7 +209,7 @@ TEST(HexahedronQualification, PreservesMixedDegreesAndReversedAxes)
 TEST(HexahedronQualification, ChecksStructureAndSelectedMomentsAtThePointLimit)
 {
     const auto line = make_gauss_legendre_rule(255);
-    const auto rule = make_hexahedron_rule(255, line);
+    const auto rule = make_hexahedron_rule(255);
     ASSERT_EQ(rule.num_points(), 2097152u);
     EXPECT_EQ(rule.polynomial_exactness(), 255);
     expect_product(rule, line, line, line);
@@ -230,7 +224,7 @@ TEST(HexahedronQualification, KeepsDuplicateNodesAndSignedWeightsThroughCancella
 {
     const auto line = cancelling_line(0x1p+80);
     const auto single = make_gauss_legendre_rule(1);
-    const auto rule = make_hexahedron_rule(1, 1, 1, single, line, single);
+    const auto rule = make_hexahedron_rule(single, line, single);
     expect_product(rule, single, line, single);
     EXPECT_TRUE(std::signbit(rule.weight(3)));
     EXPECT_EQ(moment(rule, 0, 0, 0), 8.0L);
@@ -243,7 +237,7 @@ TEST(HexahedronQualification, RecoversProductsAfterIntermediateOverflow)
     const auto large = cancelling_line(0x1p+512);
     const QuadratureRule split(CellFamily::Line, 1, std::vector<QuadPoint>(4, QuadPoint::Zero()),
         {0.5, 0.5, 0.5, 0.5});
-    const auto rule = make_hexahedron_rule(1, 1, 1, large, large, split);
+    const auto rule = make_hexahedron_rule(large, large, split);
     EXPECT_EQ(rule.weight(0), 0x1p+1023);
     EXPECT_EQ(rule.weight(8), -0x1p+1023);
 }
@@ -253,13 +247,13 @@ TEST(HexahedronQualification, RecoversProductsAfterIntermediateUnderflow)
 {
     const auto tiny = cancelling_line(0x1p-540);
     const auto large = cancelling_line(0x1p+1020);
-    const auto rule = make_hexahedron_rule(1, 1, 1, tiny, tiny, large);
+    const auto rule = make_hexahedron_rule(tiny, tiny, large);
     EXPECT_EQ(rule.weight(0), 0x1p-60);
     EXPECT_EQ(rule.weight(2), -0x1p-60);
-    EXPECT_EQ(make_hexahedron_rule(1, 1, 1, tiny, tiny, cancelling_line(64.0)).weight(0),
+    EXPECT_EQ(make_hexahedron_rule(tiny, tiny, cancelling_line(64.0)).weight(0),
         std::numeric_limits<double>::denorm_min());
     // A nonzero subnormal intermediate can also lose a significant bit.
-    const auto rounded = make_hexahedron_rule(1, 1, 1,
+    const auto rounded = make_hexahedron_rule(
         cancelling_line(3 * 0x1p-537), cancelling_line(0x1p-538), large);
     EXPECT_EQ(rounded.weight(0), 3 * 0x1p-55);
 }
@@ -267,13 +261,14 @@ TEST(HexahedronQualification, RecoversProductsAfterIntermediateUnderflow)
 /// @test Keep weights within tolerance unchanged and reject overflow or excessive volume error.
 TEST(HexahedronQualification, ChecksTheOutputMeasureWithoutRenormalizing)
 {
-    EXPECT_THROW((void)make_hexahedron_rule(1, cancelling_line(0x1p+400)), ConvergenceException);
+    const auto large = cancelling_line(0x1p+400);
+    EXPECT_THROW((void)make_hexahedron_rule(large, large, large), ConvergenceException);
     // Each line passes the measure tolerance, but the three errors compound.
     const double w = 2.0 + 0x1p-44;
     const QuadratureRule perturbed(CellFamily::Line, 1, {QuadPoint::Zero()}, {w});
     const auto exact = make_gauss_legendre_rule(1);
-    EXPECT_EQ(make_hexahedron_rule(1, 1, 1, perturbed, exact, exact).weight(0), 4.0 * w);
-    EXPECT_THROW((void)make_hexahedron_rule(1, perturbed), ConvergenceException);
+    EXPECT_EQ(make_hexahedron_rule(perturbed, exact, exact).weight(0), 4.0 * w);
+    EXPECT_THROW((void)make_hexahedron_rule(perturbed, perturbed, perturbed), ConvergenceException);
 }
 
 /// @test Compare HEX8, HEX20 and HEX27 points and weights in the order used by both solver tables.
@@ -291,8 +286,8 @@ TEST(HexahedronCompatibility, MatchesGenericAndMeshTablesForHex8Hex20AndHex27)
         { 0,-1, 1}, { 1, 0, 1}, { 0, 1, 1}, {-1, 0, 1},
         {-1,-1, 0}, { 1,-1, 0}, { 1, 1, 0}, {-1, 1, 0},
         {-1, 0, 0}, { 1, 0, 0}, { 0,-1, 0}, { 0, 1, 0}, { 0, 0,-1}, { 0, 0, 1}, { 0, 0, 0}};
-    const auto linear = make_hexahedron_rule(2, make_gauss_legendre_rule(2));
-    const auto quadratic = make_hexahedron_rule(4, make_gauss_legendre_rule(4));
+    const auto linear = make_hexahedron_rule(2);
+    const auto quadratic = make_hexahedron_rule(4);
     ASSERT_EQ(linear.num_points(), hex8.size());
     ASSERT_EQ(quadratic.num_points(), hex20_and_27.size());
     for (std::size_t n = 0; n < hex20_and_27.size(); ++n) {

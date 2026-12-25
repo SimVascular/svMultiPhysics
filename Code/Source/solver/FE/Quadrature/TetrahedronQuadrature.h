@@ -6,7 +6,7 @@
 
 /**
  * @file TetrahedronQuadrature.h
- * @brief Centroid and bounded Duffy quadrature on the unit right tetrahedron.
+ * @brief Standard, centroid and Duffy quadrature on the unit right tetrahedron.
  * @ingroup FE_Quadrature
  */
 
@@ -35,6 +35,20 @@ namespace svmp::FE::quadrature {
 [[nodiscard]] QuadratureRule make_tetrahedron_centroid_rule();
 
 /**
+ * @brief Generate a tetrahedron rule with the minimum requested polynomial exactness.
+ *
+ * Requests through degree 8 use make_symmetric_tetrahedron_rule(). Higher
+ * degrees use a Duffy rule with Gauss-Legendre factors of minimum degrees
+ * @f$p+2@f$, @f$p+1@f$ and @f$p@f$.
+ *
+ * @param requested_exactness Minimum total degree @f$p@f$ in [0, 253].
+ * @return Tetra rule reporting its delivered exactness.
+ * @throws InvalidArgumentException If the request is outside [0, 253].
+ * @throws ConvergenceException If generation or weight validation fails.
+ */
+[[nodiscard]] QuadratureRule make_tetrahedron_rule(int requested_exactness);
+
+/**
  * @brief Build a Duffy quadrature rule on the unit tetrahedron
  *        @f$x,y,z\ge0,\ x+y+z\le1@f$ from three line rules.
  *
@@ -49,14 +63,12 @@ namespace svmp::FE::quadrature {
  * The three interval scalings give @f$1/8@f$. The Jacobian @f$(1-u)^2(1-v)@f$
  * adds two polynomial degrees in @f$u@f$ and one in @f$v@f$.
  *
- * Every request uses all node triples in input order (@f$w@f$ varies fastest),
- * including repeated points and zero or negative weights. This also holds for
- * degrees 0 and 1. Use make_tetrahedron_centroid_rule() for the one-point rule.
+ * All node triples retain input order (@f$w@f$ varies fastest), including
+ * repeated points and zero or negative weights.
  *
- * @param requested_exactness Minimum total polynomial degree @f$p@f$ (0 through 253).
- * @param u_rule First line rule, with exactness @f$e_u\ge p+2@f$.
- * @param v_rule Second line rule, with exactness @f$e_v\ge p+1@f$.
- * @param w_rule Third line rule, with exactness @f$e_w\ge p@f$.
+ * @param u_rule First line rule with declared exactness @f$e_u\ge 2@f$.
+ * @param v_rule Second line rule with declared exactness @f$e_v\ge 1@f$.
+ * @param w_rule Third line rule with declared exactness @f$e_w@f$.
  * @return A rule with reported degree @f$\min(e_u-2,e_v-1,e_w)@f$.
  *         The generator checks weight sums and trusts the declared input degrees.
  * @throws InvalidArgumentException If an input violates these requirements or
@@ -66,21 +78,7 @@ namespace svmp::FE::quadrature {
  * @see [Eibner and Melenk, Eqs. (3) and (4)](https://doi.org/10.1007/978-3-540-75199-1_62)
  */
 [[nodiscard]] QuadratureRule make_tetrahedron_rule(
-    int requested_exactness, const QuadratureRule& u_rule,
-    const QuadratureRule& v_rule, const QuadratureRule& w_rule);
-
-/**
- * @brief Reuse one line rule in all three Duffy directions.
- * @details Equivalent to make_tetrahedron_rule(requested_exactness, line_rule,
- * line_rule, line_rule); all its contracts apply. For validated @f$p@f$,
- * make_gauss_legendre_rule(p + 2) gives the smallest repeated Gauss factor:
- * @f$n=\lfloor p/2\rfloor+2@f$ points and tetrahedron degree @f$2n-3@f$.
- * @param requested_exactness Minimum total degree @f$p\in[0,253]@f$.
- * @param line_rule Line factor with @f$1\leq n\leq128@f$ and @f$e\geq p+2@f$.
- * @return Tetra rule with @f$n^3@f$ samples and exactness @f$e-2@f$.
- */
-[[nodiscard]] QuadratureRule make_tetrahedron_rule(
-    int requested_exactness, const QuadratureRule& line_rule);
+    const QuadratureRule& u_rule, const QuadratureRule& v_rule, const QuadratureRule& w_rule);
 
 /** @} */
 

@@ -61,18 +61,17 @@ void expect_directional_degrees(const QuadratureRule& rule, int ex, int ey)
     EXPECT_GT(std::abs(moment(rule, 0, ey + 1) - 2 * line_monomial_integral(ey + 1)), 2e-12L);
 }
 
-/// @test Both overloads must produce identical ordered samples when x and y use the same rule.
+/// @test A standard rule must match the product of the same Gauss rule in both directions.
 TEST(QuadrilateralImplementation, ReusesOneFactorInBothDirections)
 {
     const auto line = make_gauss_legendre_rule(4);
-    expect_same_ordered_rule(make_quadrilateral_rule(4, line),
-        make_quadrilateral_rule(4, 4, line, line));
+    expect_same_ordered_rule(make_quadrilateral_rule(4), make_quadrilateral_rule(line, line));
 }
 
 /// @test Pair Legendre in x with Lobatto in y to check that only y reaches the endpoints.
 TEST(QuadrilateralImplementation, UsesLobattoEndpointsOnlyInTheSelectedDirection)
 {
-    const auto rule = make_quadrilateral_rule(2, 4, make_gauss_legendre_rule(2), make_gauss_lobatto_rule(4));
+    const auto rule = make_quadrilateral_rule(make_gauss_legendre_rule(2), make_gauss_lobatto_rule(4));
     ASSERT_EQ(rule.num_points(), 8u);
     EXPECT_EQ(rule.cell_family(), CellFamily::Quad);
     EXPECT_EQ(rule.dimension(), 2u);
@@ -91,18 +90,14 @@ TEST(QuadrilateralImplementation, UsesLobattoEndpointsOnlyInTheSelectedDirection
     }
 }
 
-/// @test Each requested degree must be in [0, 255] and within its line rule's exactness.
-TEST(QuadrilateralImplementation, ChecksEachTargetAndItsLineDegree)
+/// @test Reject requests outside [0, 255] and preserve higher degrees declared by supplied factors.
+TEST(QuadrilateralImplementation, BoundsStandardRequests)
 {
-    // A large declared degree keeps the request bound independent of factor validation.
-    const QuadratureRule high(CellFamily::Line, std::numeric_limits<int>::max(), {QuadPoint::Zero()}, {2.0});
-    for (const int p : {std::numeric_limits<int>::min(), -1, 256, std::numeric_limits<int>::max()}) {
-        EXPECT_THROW((void)make_quadrilateral_rule(p, 0, high, high), InvalidArgumentException);
-        EXPECT_THROW((void)make_quadrilateral_rule(0, p, high, high), InvalidArgumentException);
+    for (int p : {std::numeric_limits<int>::min(), -1, 256, std::numeric_limits<int>::max()}) {
+        EXPECT_THROW((void)make_quadrilateral_rule(p), InvalidArgumentException);
     }
-    const auto line = make_gauss_legendre_rule(2);
-    EXPECT_THROW((void)make_quadrilateral_rule(4, 2, line, line), InvalidArgumentException);
-    EXPECT_THROW((void)make_quadrilateral_rule(2, 4, line, line), InvalidArgumentException);
+    const QuadratureRule high(CellFamily::Line, 300, {QuadPoint::Zero()}, {2.0});
+    EXPECT_EQ(make_quadrilateral_rule(high, high).polynomial_exactness(), 300);
 }
 
 /// @test Check that a malformed rule on either axis produces a specific diagnostic.
@@ -112,8 +107,8 @@ TEST(QuadrilateralImplementation, RejectsInvalidFactorsInEitherDirection)
     const auto line = std::move(empty);
     ASSERT_EQ(empty.num_points(), 0u);
     const auto reject = [&](const QuadratureRule& bad, const char* diagnostic) {
-        expect_invalid_argument_with_message([&] { (void)make_quadrilateral_rule(0, 0, bad, line); }, diagnostic);
-        expect_invalid_argument_with_message([&] { (void)make_quadrilateral_rule(0, 0, line, bad); }, diagnostic);
+        expect_invalid_argument_with_message([&] { (void)make_quadrilateral_rule(bad, line); }, diagnostic);
+        expect_invalid_argument_with_message([&] { (void)make_quadrilateral_rule(line, bad); }, diagnostic);
     };
     reject(empty, "empty");
     reject(QuadratureRule(CellFamily::Triangle, 0, {QuadPoint::Zero()}, {2.0}), "Line");
@@ -128,14 +123,14 @@ TEST(QuadrilateralImplementation, RejectsOverflowAndLossOfMeasure)
 {
     const QuadratureRule cancelling(CellFamily::Line, 1,
         std::vector<QuadPoint>(3, QuadPoint::Zero()), {1e200, -1e200, 2.0});
-    EXPECT_THROW((void)make_quadrilateral_rule(1, cancelling), ConvergenceException);
+    EXPECT_THROW((void)make_quadrilateral_rule(cancelling, cancelling), ConvergenceException);
 
     // A 192-epsilon relative error passes the 256-epsilon line tolerance and doubles on squaring.
     constexpr double weight = 2.0 * (1.0 + 192 * std::numeric_limits<double>::epsilon());
     const QuadratureRule perturbed(CellFamily::Line, 1, {QuadPoint::Zero()}, {weight});
-    const auto rule = make_quadrilateral_rule(1, 1, perturbed, make_gauss_legendre_rule(1));
+    const auto rule = make_quadrilateral_rule(perturbed, make_gauss_legendre_rule(1));
     EXPECT_EQ(rule.weight(0), 2.0 * weight);
-    EXPECT_THROW((void)make_quadrilateral_rule(1, perturbed), ConvergenceException);
+    EXPECT_THROW((void)make_quadrilateral_rule(perturbed, perturbed), ConvergenceException);
 }
 
 /// @test Check point counts and the limits of polynomial exactness for standard and reduced rules.
@@ -146,11 +141,12 @@ TEST(QuadrilateralQualification, IntegratesStandardAndReducedProducts)
     constexpr Fixture cases[] = {{0, 1, 1}, {1, 1, 1}, {2, 4, 3}, {3, 4, 3}, {4, 9, 5}};
     for (const auto& [p, count, degree] : cases) {
         SCOPED_TRACE(p);
-        const auto rule = make_quadrilateral_rule(p, make_gauss_legendre_rule(p));
+        const auto rule = make_quadrilateral_rule(p);
         EXPECT_EQ(rule.num_points(), count);
         expect_directional_degrees(rule, degree, degree);
     }
-    const auto lobatto = make_quadrilateral_rule(4, make_gauss_lobatto_rule(4));
+    const auto line = make_gauss_lobatto_rule(4);
+    const auto lobatto = make_quadrilateral_rule(line, line);
     EXPECT_EQ(lobatto.num_points(), 16u);
     expect_directional_degrees(lobatto, 5, 5);
 }
@@ -160,8 +156,8 @@ TEST(QuadrilateralQualification, IntegratesThroughEachMixedFactorDegree)
 {
     const auto gauss = make_gauss_legendre_rule(2);
     const auto lobatto = make_gauss_lobatto_rule(4);
-    expect_directional_degrees(make_quadrilateral_rule(2, 4, gauss, lobatto), 3, 5);
-    expect_directional_degrees(make_quadrilateral_rule(4, 2, lobatto, gauss), 5, 3);
+    expect_directional_degrees(make_quadrilateral_rule(gauss, lobatto), 3, 5);
+    expect_directional_degrees(make_quadrilateral_rule(lobatto, gauss), 5, 3);
 }
 
 /// @test Preserve reversed input order, duplicate nodes and their signed or zero weights.
@@ -173,7 +169,7 @@ TEST(QuadrilateralQualification, PreservesReversedDuplicateAndSignedSamples)
     const QuadratureRule y(CellFamily::Line, 1,
         {{1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}},
         {-1.0, 2.0, 0.0, 1.0});
-    const auto rule = make_quadrilateral_rule(4, 1, x, y);
+    const auto rule = make_quadrilateral_rule(x, y);
     ASSERT_EQ(rule.num_points(), 16u);
     for (std::size_t q = 0; q < rule.num_points(); ++q) {
         EXPECT_EQ(rule.point(q)[0], x.point(q / 4)[0]);
@@ -183,11 +179,11 @@ TEST(QuadrilateralQualification, PreservesReversedDuplicateAndSignedSamples)
     expect_directional_degrees(rule, 5, 1);
 }
 
-/// @test Verify every sample of the 128 x 128 rule and selected high-degree moments.
+/// @test Verify every node and weight of the 128 x 128 rule and selected high-degree moments.
 TEST(QuadrilateralQualification, IntegratesSelectedMomentsAtCapacity)
 {
     const auto line = make_gauss_legendre_rule(255);
-    const auto rule = make_quadrilateral_rule(255, line);
+    const auto rule = make_quadrilateral_rule(255);
     ASSERT_EQ(rule.num_points(), 128u * 128u);
     EXPECT_EQ(rule.polynomial_exactness(), 255);
     for (std::size_t q = 0; q < rule.num_points(); ++q) {
@@ -211,11 +207,11 @@ TEST(QuadrilateralQualification, AppliesThePointLimitToTheProduct)
     };
     const auto small = midpoint_copies(64);
     const auto large = midpoint_copies(256);
-    EXPECT_EQ(make_quadrilateral_rule(0, 0, small, large).num_points(), 16384u);
-    EXPECT_EQ(make_quadrilateral_rule(0, 0, large, small).num_points(), 16384u);
+    EXPECT_EQ(make_quadrilateral_rule(small, large).num_points(), 16384u);
+    EXPECT_EQ(make_quadrilateral_rule(large, small).num_points(), 16384u);
 
     // 113 x 145 exceeds capacity by exactly one sample.
-    EXPECT_THROW((void)make_quadrilateral_rule(0, 0, midpoint_copies(113), midpoint_copies(145)),
+    EXPECT_THROW((void)make_quadrilateral_rule(midpoint_copies(113), midpoint_copies(145)),
         InvalidArgumentException);
 }
 
@@ -239,11 +235,11 @@ void expect_solver_samples(const QuadratureRule& rule, std::initializer_list<Sol
 /// @test Compare QUD4, QUD8 and QUD9 face points and weights in the solver's sample order.
 TEST(QuadrilateralCompatibility, MatchesLinearAndQuadraticFaceSamples)
 {
-    const auto qud4 = make_quadrilateral_rule(2, make_gauss_legendre_rule(2));
+    const auto qud4 = make_quadrilateral_rule(2);
     const double r = 1.0 / std::sqrt(3.0);
     expect_solver_samples(qud4, {{0, -r, -r, 1.0}, {2, r, -r, 1.0}, {3, r, r, 1.0}, {1, -r, r, 1.0}});
 
-    const auto qud8_and_9 = make_quadrilateral_rule(4, make_gauss_legendre_rule(4));
+    const auto qud8_and_9 = make_quadrilateral_rule(4);
     const double s = std::sqrt(3.0 / 5.0);
     constexpr double corner = 25.0 / 81.0, edge = 40.0 / 81.0, center = 64.0 / 81.0;
     expect_solver_samples(qud8_and_9, {

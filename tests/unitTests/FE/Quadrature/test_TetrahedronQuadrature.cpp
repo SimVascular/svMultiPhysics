@@ -72,8 +72,8 @@ static_assert(max_symmetric_tetrahedron_exactness() == 8);
 static_assert(noexcept(max_symmetric_tetrahedron_exactness()));
 static_assert(std::is_same_v<decltype(&make_symmetric_tetrahedron_rule), QuadratureRule (*)(int)>);
 static_assert(std::is_same_v<decltype(&make_tetrahedron_centroid_rule), QuadratureRule (*)()>);
-static_assert(std::is_same_v<decltype(make_tetrahedron_rule(0, std::declval<const QuadratureRule&>())), QuadratureRule>);
-static_assert(std::is_same_v<decltype(make_tetrahedron_rule(0,
+static_assert(std::is_same_v<decltype(make_tetrahedron_rule(0)), QuadratureRule>);
+static_assert(std::is_same_v<decltype(make_tetrahedron_rule(
     std::declval<const QuadratureRule&>(), std::declval<const QuadratureRule&>(),
     std::declval<const QuadratureRule&>())), QuadratureRule>);
 
@@ -292,7 +292,6 @@ void expect_repeated_factor_rule(const QuadratureRule& rule, const QuadratureRul
     ASSERT_EQ(rule.num_points(), n * n * n);
     ASSERT_EQ(rule.polynomial_exactness(), 2 * static_cast<int>(n) - (lobatto ? 5 : 3));
     expect_structure(rule, line, line, line, lobatto);
-    expect_same_ordered_rule(rule, make_tetrahedron_rule(p, line, line, line));
 }
 
 void expect_representative_rules(bool lobatto)
@@ -303,7 +302,7 @@ void expect_representative_rules(bool lobatto)
                        last_request - 1, last_request}) {
         SCOPED_TRACE(p);
         const auto line = make_line(lobatto, p + 2);
-        const auto rule = make_tetrahedron_rule(p, line);
+        const auto rule = make_tetrahedron_rule(line, line, line);
         ASSERT_NO_FATAL_FAILURE(expect_repeated_factor_rule(rule, line, p, lobatto));
         if (p <= 63) {
             maximum_error = std::max(maximum_error, expect_all_moments(rule, p <= 12));
@@ -335,7 +334,7 @@ void expect_mixed_rules(bool exhaustive)
             const auto u = make_line(combination & 4, p + 2);
             const auto v = make_line(combination & 2, p + 1);
             const auto w = make_line(combination & 1, p);
-            const auto rule = make_tetrahedron_rule(p, u, v, w);
+            const auto rule = make_tetrahedron_rule(u, v, w);
             EXPECT_EQ(rule.polynomial_exactness(), p);
             expect_structure(rule, u, v, w, combination != 0);
             maximum_error = std::max(maximum_error, expect_all_moments(rule, p <= 5));
@@ -353,7 +352,7 @@ void expect_every_rule(bool lobatto)
     for (int p = 0; p <= last_request; ++p) {
         SCOPED_TRACE(p);
         const auto line = make_line(lobatto, p + 2);
-        auto rule = make_tetrahedron_rule(p, line);
+        auto rule = make_tetrahedron_rule(line, line, line);
         ASSERT_NO_FATAL_FAILURE(expect_repeated_factor_rule(rule, line, p, lobatto));
         if (previous && previous->polynomial_exactness() == rule.polynomial_exactness()) {
             expect_same_ordered_rule(*previous, rule);
@@ -557,23 +556,37 @@ TEST(SymmetricTetrahedronCompatibility, MatchesLegacyTet4AndTet10Samples)
     });
 }
 
-TEST(TetrahedronDuffyImplementation, UsesTheSuppliedFactorAtLowAndMaximumRequests)
+/// @test Standard tetrahedra use the centroid and the symmetric tables through degree 8.
+TEST(TetrahedronGeneration, UsesSymmetricRulesThroughDegree8)
 {
-    struct Case { int request; std::size_t count; int degree; };
-    for (const auto fixture : {Case{0, 8, 1}, {1, 8, 1}, {2, 27, 3}, {3, 27, 3},
-                              {4, 64, 5}, {5, 64, 5}, {252, 2097152, 253}, {253, 2097152, 253}}) {
-        SCOPED_TRACE(fixture.request);
-        const auto rule = make_tetrahedron_rule(fixture.request, make_gauss_legendre_rule(fixture.request + 2));
-        EXPECT_EQ(rule.num_points(), fixture.count);
-        EXPECT_EQ(rule.polynomial_exactness(), fixture.degree);
+    for (int p = 0; p <= max_symmetric_tetrahedron_exactness(); ++p) {
+        SCOPED_TRACE(p);
+        expect_same_ordered_rule(make_tetrahedron_rule(p), make_symmetric_tetrahedron_rule(p));
     }
+}
+
+/// @test Check the Gauss factors for odd and even Duffy requests at both ends of the range.
+TEST(TetrahedronGeneration, SelectsGaussFactorsThroughTheDegreeLimit)
+{
+    for (int p : {9, 10, 252, 253}) {
+        SCOPED_TRACE(p);
+        const auto rule = make_tetrahedron_rule(p);
+        expect_structure(rule, make_gauss_legendre_rule(p + 2), make_gauss_legendre_rule(p + 1),
+            make_gauss_legendre_rule(p), false);
+        EXPECT_EQ(rule.polynomial_exactness(), p);
+        if (p <= 10) {
+            expect_all_moments(rule, true);
+        }
+    }
+}
+
+/// @test Explicit factors report the degree left after the Jacobian, even above the generator limit.
+TEST(TetrahedronDuffyImplementation, PreservesHigherDeclaredExactness)
+{
     const auto high = make_gauss_legendre_rule(7);
-    const auto expected = make_tetrahedron_rule(5, high);
-    expect_same_ordered_rule(make_tetrahedron_rule(0, high), expected);
-    expect_same_ordered_rule(make_tetrahedron_rule(1, high), expected);
     const QuadratureRule advertised(svmp::CellFamily::Line, 300,
         {high.points().begin(), high.points().end()}, {high.weights().begin(), high.weights().end()});
-    EXPECT_EQ(make_tetrahedron_rule(0, advertised).polynomial_exactness(), 298);
+    EXPECT_EQ(make_tetrahedron_rule(advertised, advertised, advertised).polynomial_exactness(), 298);
 }
 
 TEST(TetrahedronDuffyImplementation, PreservesAnIndependentOrderedUnequalFixture)
@@ -586,13 +599,13 @@ TEST(TetrahedronDuffyImplementation, PreservesAnIndependentOrderedUnequalFixture
         {{0.0, 0.5, 0.125}, {0.0, 0.5, 0.375}, {0.5, 0.25, 0.0625},
          {0.5, 0.25, 0.1875}, {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}},
         {1.0 / 24.0, 1.0 / 24.0, 1.0 / 24.0, 1.0 / 24.0, 0.0, 0.0});
-    expect_same_ordered_rule(make_tetrahedron_rule(0, u, v, w), expected);
-    expect_same_ordered_rule(make_tetrahedron_rule(0, reversed(u), v, reversed(w)), reversed(expected));
+    expect_same_ordered_rule(make_tetrahedron_rule(u, v, w), expected);
+    expect_same_ordered_rule(make_tetrahedron_rule(reversed(u), v, reversed(w)), reversed(expected));
     const QuadratureRule reversed_middle(svmp::CellFamily::Tetra, 0,
         {{0.0, 1.0, 0.0}, {0.0, 0.0, 0.5}, {0.5, 0.5, 0.0},
          {0.5, 0.0, 0.25}, {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}},
         {0.0, 1.0 / 12.0, 0.0, 1.0 / 12.0, 0.0, 0.0});
-    expect_same_ordered_rule(make_tetrahedron_rule(0, u, reversed(make_gauss_lobatto_rule(1)), v), reversed_middle);
+    expect_same_ordered_rule(make_tetrahedron_rule(u, reversed(make_gauss_lobatto_rule(1)), v), reversed_middle);
 }
 
 TEST(TetrahedronDuffyImplementation, UsesDirectionalExactnessAndOwnsItsStorage)
@@ -602,7 +615,7 @@ TEST(TetrahedronDuffyImplementation, UsesDirectionalExactnessAndOwnsItsStorage)
     struct Case { std::array<int, 3> order; int degree; };
     for (const auto fixture : {Case{{0, 1, 2}, 3}, {{0, 2, 1}, 2}, {{1, 0, 2}, 3},
                               {{1, 2, 0}, 2}, {{2, 0, 1}, 1}, {{2, 1, 0}, 1}}) {
-        const auto rule = make_tetrahedron_rule(0,
+        const auto rule = make_tetrahedron_rule(
             factors[fixture.order[0]], factors[fixture.order[1]], factors[fixture.order[2]]);
         EXPECT_EQ(rule.polynomial_exactness(), fixture.degree);
         EXPECT_EQ(rule.num_points(), 32u);
@@ -615,21 +628,17 @@ TEST(TetrahedronDuffyImplementation, UsesDirectionalExactnessAndOwnsItsStorage)
     for (std::size_t i = 0; i < factors.size(); ++i) {
         expect_same_ordered_rule(factors[i], snapshots[i]);
     }
-    const auto temporary = make_tetrahedron_rule(0,
+    const auto temporary = make_tetrahedron_rule(
         make_gauss_legendre_rule(3), make_gauss_lobatto_rule(1), make_gauss_legendre_rule(1));
     EXPECT_EQ(temporary.num_points(), 4u);
     EXPECT_NEAR(direct_moment(temporary, 1, 0, 0), 1.0L / 24.0L, 2.0e-17L);
 }
 
-TEST(TetrahedronDuffyValidation, RejectsExtremeRequestsBeforeInspectingFactors)
+/// @test Reject out-of-range requests before adding the degrees needed by the Jacobian.
+TEST(TetrahedronGeneration, RejectsInvalidRequestsBeforeDegreeArithmetic)
 {
-    auto empty = make_gauss_legendre_rule(3);
-    const auto retained = std::move(empty);
-    ASSERT_EQ(empty.num_points(), 0u);
-    for (const int request : {std::numeric_limits<int>::min(), -1, 254, std::numeric_limits<int>::max()}) {
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(request, retained); }, "requested_exactness");
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(request, empty); }, "requested_exactness");
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(request, empty, empty, empty); }, "requested_exactness");
+    for (int p : {std::numeric_limits<int>::min(), -1, 254, std::numeric_limits<int>::max()}) {
+        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(p); }, "requested_exactness");
     }
 }
 
@@ -637,10 +646,9 @@ TEST(TetrahedronDuffyValidation, ChecksEachFactorContractInEveryDirection)
 {
     const auto qualified = make_gauss_legendre_rule(3);
     const auto reject = [&](const QuadratureRule& invalid, std::string_view diagnostic) {
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(0, invalid); }, diagnostic);
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(0, invalid, qualified, qualified); }, diagnostic);
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(0, qualified, invalid, qualified); }, diagnostic);
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(0, qualified, qualified, invalid); }, diagnostic);
+        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(invalid, qualified, qualified); }, diagnostic);
+        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(qualified, invalid, qualified); }, diagnostic);
+        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(qualified, qualified, invalid); }, diagnostic);
     };
     reject(QuadratureRule(svmp::CellFamily::Triangle, 3, {{0.25, 0.25, 0.0}}, {0.5}), "Line");
     for (const double x : {-1.0001, 1.0001}) {
@@ -652,15 +660,17 @@ TEST(TetrahedronDuffyValidation, ChecksEachFactorContractInEveryDirection)
     ASSERT_EQ(empty.num_points(), 0u);
     reject(empty, "empty");
     expect_same_ordered_rule(retained, qualified);
-    for (int role = 0; role < 3; ++role) {
-        std::array factors{qualified, qualified, qualified};
-        factors[role] = QuadratureRule(svmp::CellFamily::Line, 2 - role, {{0.0, 0.0, 0.0}}, {2.0});
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(1, factors[0], factors[1], factors[2]); }, "exactness");
-    }
-    const auto lobatto = make_gauss_lobatto_rule(253);
-    for (const int request : {252, 253}) {
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(request, lobatto); }, "exactness");
-    }
+}
+
+/// @test The Duffy Jacobian requires degrees two in u and one in v, with no degree lost in w.
+TEST(TetrahedronDuffyValidation, RequiresEnoughExactnessForTheJacobian)
+{
+    const auto u = make_gauss_legendre_rule(3);
+    const auto v = make_gauss_legendre_rule(1);
+    const QuadratureRule w(svmp::CellFamily::Line, 0, {QuadPoint::Zero()}, {2.0});
+    EXPECT_EQ(make_tetrahedron_rule(u, v, w).polynomial_exactness(), 0);
+    expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(v, u, w); }, "exactness");
+    expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(u, w, v); }, "exactness");
 }
 
 TEST(TetrahedronDuffyValidation, BoundsTheFullProductBeforeFactorChecks)
@@ -680,7 +690,7 @@ TEST(TetrahedronDuffyValidation, BoundsTheFullProductBeforeFactorChecks)
     const std::array at_limit{split_gauss_pair(256), split_gauss_pair(128), split_gauss_pair(64)};
     for (std::size_t i = 0; i < at_limit.size(); ++i) {
         SCOPED_TRACE(i);
-        const auto rule = make_tetrahedron_rule(0,
+        const auto rule = make_tetrahedron_rule(
             at_limit[i], at_limit[(i + 1) % 3], at_limit[(i + 2) % 3]);
         EXPECT_EQ(rule.num_points(), capacity);
         EXPECT_NEAR(direct_moment(rule, 0, 0, 0), 1.0L / 6.0L, 2.0e-16L);
@@ -694,13 +704,15 @@ TEST(TetrahedronDuffyValidation, BoundsTheFullProductBeforeFactorChecks)
     for (std::size_t i = 0; i < above_limit.size(); ++i) {
         SCOPED_TRACE(i);
         expect_invalid_argument_with_message([&] {
-            (void)make_tetrahedron_rule(0,
+            (void)make_tetrahedron_rule(
                 above_limit[i], above_limit[(i + 1) % 3], above_limit[(i + 2) % 3]);
         }, "2097152");
     }
     const QuadratureRule oversized(svmp::CellFamily::Line, 0,
         std::vector<QuadPoint>(129, QuadPoint::Zero()), std::vector<double>(129, 0.0));
-    expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(0, oversized); }, "2097152");
+    expect_invalid_argument_with_message([&] {
+        (void)make_tetrahedron_rule(oversized, oversized, oversized);
+    }, "2097152");
 }
 
 TEST(TetrahedronDuffyValidation, PreservesSignedZeroDuplicateAndCollapsedSamples)
@@ -708,7 +720,7 @@ TEST(TetrahedronDuffyValidation, PreservesSignedZeroDuplicateAndCollapsedSamples
     const auto u = make_gauss_lobatto_rule(3);
     const QuadratureRule signed_rule(svmp::CellFamily::Line, 1,
         std::vector<QuadPoint>(3, QuadPoint::Zero()), {3.0, -1.0, 0.0});
-    const auto rule = make_tetrahedron_rule(0, u, signed_rule, signed_rule);
+    const auto rule = make_tetrahedron_rule(u, signed_rule, signed_rule);
     const std::array<QuadPoint, 3> points{QuadPoint{0.0, 0.5, 0.25}, {0.5, 0.25, 0.125}, {1.0, 0.0, 0.0}};
     const std::array<double, 9> weights{9.0 / 48.0, -3.0 / 48.0, 0.0,
         -3.0 / 48.0, 1.0 / 48.0, 0.0, 0.0, 0.0, 0.0};
@@ -721,7 +733,8 @@ TEST(TetrahedronDuffyValidation, PreservesSignedZeroDuplicateAndCollapsedSamples
 
 TEST(TetrahedronDuffyValidation, PreservesCancellingFiniteWeights)
 {
-    const auto rule = make_tetrahedron_rule(1, make_cancelling_factor(1.0));
+    const auto line = make_cancelling_factor(1.0);
+    const auto rule = make_tetrahedron_rule(line, line, line);
     ASSERT_EQ(rule.num_points(), 64u);
     for (double weight : rule.weights()) {
         ASSERT_TRUE(std::isfinite(weight));
@@ -737,14 +750,14 @@ TEST(TetrahedronDuffyValidation, PreservesInteriorSamplesNextToCollapsedFaces)
     const double near = std::nextafter(1.0, 0.0);
     const auto midpoint = make_gauss_legendre_rule(1);
     // The distance to the collapsed face in unit coordinates is exactly 2^-54.
-    const auto u = make_tetrahedron_rule(0, make_cancelling_factor(1.0, near), midpoint, midpoint);
+    const auto u = make_tetrahedron_rule(make_cancelling_factor(1.0, near), midpoint, midpoint);
     EXPECT_EQ(u.point(0)[1], 0x1p-55);
     EXPECT_EQ(u.point(0)[2], 0x1p-56);
     EXPECT_EQ(u.weight(0), 0x1p-110);
 
     const QuadratureRule near_pair(svmp::CellFamily::Line, 1,
         {{-near, 0.0, 0.0}, {near, 0.0, 0.0}}, {1.0, 1.0});
-    const auto v = make_tetrahedron_rule(0, make_cancelling_factor(1.0, -1.0), near_pair, midpoint);
+    const auto v = make_tetrahedron_rule(make_cancelling_factor(1.0, -1.0), near_pair, midpoint);
     EXPECT_EQ(v.point(1)[2], 0x1p-55);
     EXPECT_EQ(v.weight(1), 0x1p-56);
 }
@@ -756,7 +769,7 @@ TEST(TetrahedronDuffyValidation, IntegratesSignedFactorNearEndpoint)
     const QuadratureRule factor(svmp::CellFamily::Line, 1,
         {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {near, 0.0, 0.0}, {std::nextafter(near, 0.0), 0.0, 0.0}},
         {2.0, 1024.0, -2048.0, 1024.0});
-    const auto rule = make_tetrahedron_rule(0, make_gauss_legendre_rule(3), factor, make_gauss_legendre_rule(1));
+    const auto rule = make_tetrahedron_rule(make_gauss_legendre_rule(3), factor, make_gauss_legendre_rule(1));
     EXPECT_EQ(rule.weight(1), 0.0);
     EXPECT_LT(rule.weight(2), 0.0);
     EXPECT_NEAR(direct_moment(rule, 0, 0, 0), 1.0L / 6.0L, 2.0e-16L);
@@ -767,12 +780,12 @@ TEST(TetrahedronDuffyValidation, RecoversWeightsAfterPartialUnderflow)
     // At three zero nodes the Duffy weight is a*b*c/64. Every expected value is dyadic.
     const auto tiny = make_cancelling_factor(0x1p-540, 0.0);
     const auto large = make_cancelling_factor(0x1p+1020, 0.0);
-    const auto rule = make_tetrahedron_rule(1, tiny, tiny, large);
+    const auto rule = make_tetrahedron_rule(tiny, tiny, large);
     EXPECT_EQ(rule.weight(0), 0x1p-66);
     EXPECT_EQ(rule.weight(1), -0x1p-66);
-    EXPECT_EQ(make_tetrahedron_rule(1, tiny, tiny, make_cancelling_factor(0x1p+12, 0.0)).weight(0),
+    EXPECT_EQ(make_tetrahedron_rule(tiny, tiny, make_cancelling_factor(0x1p+12, 0.0)).weight(0),
         std::numeric_limits<double>::denorm_min());
-    const auto underflow = make_tetrahedron_rule(1, tiny, tiny, make_cancelling_factor(0x1p+10, 0.0));
+    const auto underflow = make_tetrahedron_rule(tiny, tiny, make_cancelling_factor(0x1p+10, 0.0));
     EXPECT_EQ(underflow.weight(0), 0.0);
     EXPECT_EQ(underflow.weight(1), 0.0);
     EXPECT_TRUE(std::signbit(underflow.weight(1)));
@@ -780,11 +793,11 @@ TEST(TetrahedronDuffyValidation, RecoversWeightsAfterPartialUnderflow)
     // Each of the three intermediate products can lose a bit before a large multiplier.
     const auto unit = make_cancelling_factor(1.0, 0.0);
     const auto small_u = make_cancelling_factor(3 * 0x1p-1022, 1.0 - 0x1p-24);
-    EXPECT_EQ(make_tetrahedron_rule(1, small_u, large, unit).weight(0), 3 * 0x1p-56);
+    EXPECT_EQ(make_tetrahedron_rule(small_u, large, unit).weight(0), 3 * 0x1p-56);
     const auto small_v = make_cancelling_factor(3 * 0x1p-1022, 1.0 - 0x1p-52);
-    EXPECT_EQ(make_tetrahedron_rule(1, make_cancelling_factor(0x1p+1018, 0.0), small_v, unit).weight(0),
+    EXPECT_EQ(make_tetrahedron_rule(make_cancelling_factor(0x1p+1018, 0.0), small_v, unit).weight(0),
         3 * 0x1p-62);
-    EXPECT_EQ(make_tetrahedron_rule(1, make_cancelling_factor(3 * 0x1p-534, 0.0),
+    EXPECT_EQ(make_tetrahedron_rule(make_cancelling_factor(3 * 0x1p-534, 0.0),
         make_cancelling_factor(0x1p-535, 0.0), large).weight(0), 3 * 0x1p-55);
 }
 
@@ -793,13 +806,14 @@ TEST(TetrahedronDuffyValidation, RejectsIntermediateOverflowEvenWhenFinalWeights
     const QuadratureRule w(svmp::CellFamily::Line, 1,
         std::vector<QuadPoint>(8, QuadPoint::Zero()), std::vector<double>(8, 0.25));
     // The partial product is 2^1025 at the first pair of nodes; each final weight would fit.
-    EXPECT_THROW((void)make_tetrahedron_rule(0, make_cancelling_factor(0x1p+600, 0.0),
+    EXPECT_THROW((void)make_tetrahedron_rule(make_cancelling_factor(0x1p+600, 0.0),
         make_cancelling_factor(0x1p+431, 0.0), w), ConvergenceException);
 }
 
 TEST(TetrahedronDuffyValidation, HandlesFiniteWeightsWhoseAbsoluteSumOverflows)
 {
-    const auto rule = make_tetrahedron_rule(1, make_cancelling_factor(1.0e103));
+    const auto line = make_cancelling_factor(1.0e103);
+    const auto rule = make_tetrahedron_rule(line, line, line);
     ASSERT_EQ(rule.num_points(), 64u);
     // Scale before summing: long double may have binary64 exponent range.
     constexpr long double sum_scale = 1.0L / 64.0L;
@@ -816,7 +830,8 @@ TEST(TetrahedronDuffyValidation, HandlesFiniteWeightsWhoseAbsoluteSumOverflows)
 
 TEST(TetrahedronDuffyValidation, RejectsNonfiniteProductWeights)
 {
-    expect_fe_exception<ConvergenceException>([] { (void)make_tetrahedron_rule(1, make_cancelling_factor(1.0e200)); },
+    const auto line = make_cancelling_factor(1.0e200);
+    expect_fe_exception<ConvergenceException>([&] { (void)make_tetrahedron_rule(line, line, line); },
         svmp::StatusCode::InvalidState, "output weights");
 }
 
@@ -826,12 +841,12 @@ TEST(TetrahedronDuffyValidation, DetectsOutputMeasureMismatchWithoutCertifyingFa
     const auto single = make_gauss_legendre_rule(1);
     const QuadratureRule false_u(svmp::CellFamily::Line, 2, {{0.0, 0.0, 0.0}}, {2.0});
     const QuadratureRule false_v(svmp::CellFamily::Line, 1, {{0.5, 0.0, 0.0}}, {2.0});
-    EXPECT_NO_THROW((void)make_tetrahedron_rule(0, qualified, single, single));
-    EXPECT_THROW((void)make_tetrahedron_rule(0, false_u, single, single), ConvergenceException);
-    EXPECT_THROW((void)make_tetrahedron_rule(0, qualified, false_v, single), ConvergenceException);
+    EXPECT_NO_THROW((void)make_tetrahedron_rule(qualified, single, single));
+    EXPECT_THROW((void)make_tetrahedron_rule(false_u, single, single), ConvergenceException);
+    EXPECT_THROW((void)make_tetrahedron_rule(qualified, false_v, single), ConvergenceException);
     // The two directional errors compensate in the measure. Metadata remains trusted.
     const QuadratureRule compensating_v(svmp::CellFamily::Line, 1, {{-1.0 / 3.0, 0.0, 0.0}}, {2.0});
-    const auto accepted = make_tetrahedron_rule(0, false_u, compensating_v, single);
+    const auto accepted = make_tetrahedron_rule(false_u, compensating_v, single);
     EXPECT_EQ(accepted.polynomial_exactness(), 0);
     EXPECT_NEAR(direct_moment(accepted, 0, 0, 0), 1.0L / 6.0L, 2.0e-17L);
 }
@@ -876,16 +891,15 @@ TEST(TetrahedronDuffyQualification, RepresentativeMixedFactors)
     expect_mixed_rules(false);
 }
 
-TEST(TetrahedronDuffyQualification, RejectsRequestsBeyondEachMixedDirectionalLimit)
+/// @test Each combination of Gauss and Lobatto factors reports its limiting degree at capacity.
+TEST(TetrahedronDuffyQualification, ReportsEachMixedDirectionalLimit)
 {
     for (int combination = 0; combination < 8; ++combination) {
         SCOPED_TRACE(combination);
         const auto u = make_line(combination & 4, max_line_exactness(combination & 4));
         const auto v = make_line(combination & 2, max_line_exactness(combination & 2));
         const auto w = make_line(combination & 1, max_line_exactness(combination & 1));
-        const int limit = maximum_mixed_request(combination);
-        expect_invalid_argument_with_message([&] { (void)make_tetrahedron_rule(limit + 1, u, v, w); },
-            limit == max_tetrahedron_exactness() ? "requested_exactness" : "exactness");
+        EXPECT_EQ(make_tetrahedron_rule(u, v, w).polynomial_exactness(), maximum_mixed_request(combination));
     }
 }
 
